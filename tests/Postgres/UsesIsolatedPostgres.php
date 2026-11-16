@@ -21,7 +21,7 @@ trait UsesIsolatedPostgres
             throw new RuntimeException('Explicit local PostgreSQL qualification configuration is required');
         }
         $host = getenv('IDENTITY_TEST_PG_HOST') ?: '127.0.0.1';
-        if (! in_array($host, ['127.0.0.1', 'localhost'], true)) {
+        if (! QualificationHost::admits($host)) {
             throw new RuntimeException('This qualification uses only the explicitly supplied local PostgreSQL service');
         }
         $this->qualificationPrefix ??= 'q_'.bin2hex(random_bytes(4)).'_';

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use IdentityPlatform\Laravel\Tests\Postgres\ApplicationContextPostgresTest;
+use IdentityPlatform\Laravel\Tests\Postgres\QualificationHost;
 use PHPUnit\TextUI\Configuration\Builder;
 
 require dirname(__DIR__).'/bootstrap.php';
@@ -13,7 +14,7 @@ try {
     $input = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR);
     if (getenv('IDENTITY_TEST_POSTGRES_ENABLED') !== 'true'
         || ! preg_match('/\Aq_[a-f0-9]{8}_\z/', $input['connection']['prefix'])
-        || ! in_array($input['connection']['host'], ['127.0.0.1', 'localhost'], true)
+        || ! QualificationHost::admits($input['connection']['host'])
         || ! in_array($input['consumer'], ['one', 'two'], true)
         || realpath(dirname($argv[1])) !== realpath($input['directory'])
         || ! preg_match('/\Aidentity-pg-context-[a-f0-9]{16}\z/', basename($input['directory']))) {
