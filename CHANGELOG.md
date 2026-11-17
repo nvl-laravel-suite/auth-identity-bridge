@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Hash delegated-action commands with `JSON_PRESERVE_ZERO_FRACTION`, so changing a value between integer `1` and float `1.0` under the same idempotency key is an idempotency conflict instead of replaying the original result.
+- Reject a verified UserInfo subject longer than 128 bytes in `UserSynchronizer::sync()` before writing, matching the OIDC exchange bound and the synchronization storage instead of failing on PostgreSQL.
+
 ## [7.0.4] - 2026-11-13
 
 ### Fixed

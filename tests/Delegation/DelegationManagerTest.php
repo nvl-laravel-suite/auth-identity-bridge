@@ -289,6 +289,15 @@ class DelegationManagerTest extends TestCase
         $this->runAction($runner, command: ['title' => 'Different']);
     }
 
+    public function test_changing_a_numeric_command_type_under_one_idempotency_key_conflicts(): void
+    {
+        $runner = $this->actions();
+        $this->runAction($runner, command: ['title' => 'After', 'limit' => 1]);
+        $this->assertSame(['title' => 'After'], $this->runAction($runner, command: ['limit' => 1, 'title' => 'After']));
+        $this->expectExceptionObject(new IdentityException('delegation_idempotency_conflict', 409));
+        $this->runAction($runner, command: ['title' => 'After', 'limit' => 1.0]);
+    }
+
     public function test_context_change_while_waiting_for_resource_lock_prevents_mutation(): void
     {
         $runner = $this->actions();

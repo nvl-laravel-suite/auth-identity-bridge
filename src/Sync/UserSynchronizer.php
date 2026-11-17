@@ -20,7 +20,7 @@ class UserSynchronizer
     public function sync(array $verifiedUserinfo): IdentityUser
     {
         $subject = $verifiedUserinfo['sub'] ?? null;
-        if (! is_string($subject) || $subject === '' || mb_strlen($subject) > 255 ||
+        if (! is_string($subject) || $subject === '' || strlen($subject) > 128 ||
             ! mb_check_encoding($subject, 'UTF-8') || preg_match('/[\x00-\x1f\x7f]/', $subject)) {
             throw new IdentityException('userinfo_invalid', 502);
         }

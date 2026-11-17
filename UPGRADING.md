@@ -11,3 +11,8 @@ Internal persistence models now use explicit field allowlists. Call package serv
 ## Provider transport isolation
 
 Requests to the Identity provider no longer inherit `Http::globalOptions()`, `Http::globalMiddleware()` or the global request/response middleware, matching the existing service-target transport. A host that relied on a global proxy, header or retry policy to reach the provider must supply it at the network level (for example the standard `HTTPS_PROXY` environment variable); retries of provider writes are intentionally not available. The isolated transport uses `Http::withoutGlobalConfiguration()` (Laravel 13.25+) and lease renewal uses `Lock::refresh()` (Laravel 13.16+); on older Laravel 13 releases these calls fail closed, so run the bridge on Laravel 13.30 or newer, the same floor as the rest of the suite. The internal `IdentityPlatform\Laravel\Support\IdentityPsrClient` class was removed; it had no callers.
+
+## Delegated command digests and subject bounds
+
+Delegated-action command digests now keep float zero fractions (`1.0` no longer hashes like `1`). A retry that spans the upgrade with the same idempotency key and a command containing an integral float is reported as `delegation_idempotency_conflict`; let such in-flight actions finish before deploying or retry them with a new key. `UserSynchronizer::sync()` now rejects subjects longer than 128 bytes with `userinfo_invalid`, the bound the OIDC exchange and synchronization tables already enforce.
+

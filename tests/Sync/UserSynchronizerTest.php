@@ -8,11 +8,15 @@ use IdentityPlatform\Laravel\Exceptions\IdentityException;
 use IdentityPlatform\Laravel\Models\IdentityUser;
 use IdentityPlatform\Laravel\Sync\ProfileSynchronized;
 use IdentityPlatform\Laravel\Sync\UserSynchronizer;
+use IdentityPlatform\Laravel\Sync\UserSyncRequest;
 use IdentityPlatform\Laravel\Tests\TestCase;
+use IdentityPlatform\Laravel\Tests\UsesSelectedDatabase;
 use Illuminate\Support\Facades\Event;
 
 class UserSynchronizerTest extends TestCase
 {
+    use UsesSelectedDatabase;
+
     public function test_jit_projection_is_keyed_by_issuer_and_subject_and_never_links_by_email(): void
     {
         Event::fake([ProfileSynchronized::class]);
@@ -92,5 +96,23 @@ class UserSynchronizerTest extends TestCase
             }
         }
         $this->assertSame(0, IdentityUser::query()->count());
+    }
+
+    public function test_subjects_are_bounded_to_the_synchronization_storage_limit_before_writing(): void
+    {
+        $this->configure(['identity.consumers.one.sync.enabled' => true]);
+        $bounded = str_repeat('é', 64);
+        $this->assertSame(128, strlen($bounded));
+        $this->assertSame($bounded, app(UserSynchronizer::class)->sync(['sub' => $bounded])->subject);
+        foreach ([$bounded.'a', str_repeat('a', 129)] as $oversized) {
+            try {
+                app(UserSynchronizer::class)->sync(['sub' => $oversized]);
+                $this->fail('An oversized subject was accepted');
+            } catch (IdentityException $error) {
+                $this->assertSame('userinfo_invalid', $error->errorCode);
+            }
+        }
+        $this->assertSame(1, IdentityUser::query()->count());
+        $this->assertSame(1, UserSyncRequest::query()->count());
     }
 }

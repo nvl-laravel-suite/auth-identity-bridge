@@ -29,6 +29,14 @@ use Illuminate\Support\Facades\Schema;
 
 class NativeFoundationTest extends TestCase
 {
+    use UsesSelectedDatabase;
+
+    /** @return list<string> */
+    protected function selectedDatabaseFixtureTables(): array
+    {
+        return ['native_accounts'];
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

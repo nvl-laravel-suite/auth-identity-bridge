@@ -41,7 +41,7 @@ class DelegatedActionRunner
         $decision = $this->delegations->check($request, $operation);
         $row = $this->sessions->current($request) ?? throw new IdentityException('sign_in_required', 401);
         $overlay = $this->overlays->find($row->id) ?? throw new IdentityException('delegation_unavailable', 403);
-        $digest = hash('sha256', json_encode($this->canonical(['delegationId' => $decision->data['delegationId'], 'subjectId' => $decision->data['subject']['id'], 'organizationId' => $decision->data['organizationId'], 'operation' => $operation, 'resourceType' => $resourceType, 'resourceId' => $resourceId, 'command' => $command]), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        $digest = hash('sha256', json_encode($this->canonical(['delegationId' => $decision->data['delegationId'], 'subjectId' => $decision->data['subject']['id'], 'organizationId' => $decision->data['organizationId'], 'operation' => $operation, 'resourceType' => $resourceType, 'resourceId' => $resourceId, 'command' => $command]), JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         $id = hash('sha256', $this->config->bindingHash()."\0".$decision->data['delegationId']."\0".$idempotencyKey);
         if ($existing = $this->actions->find($id)) {
             return $this->replay($existing, $digest);
