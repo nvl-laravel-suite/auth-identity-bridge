@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-07
+
+<!-- NVL GENERATED CHANGES START -->
+### Changed
+
+- add non-consumer passthrough and same-app sibling session invalidation
+<!-- NVL GENERATED CHANGES END -->
+
 ## [7.1.0] - 2026-11-17
 
 ### Fixed
