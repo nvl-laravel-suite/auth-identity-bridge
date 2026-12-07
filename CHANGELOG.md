@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [7.2.0] - 2026-12-07
+
 ### Fixed
 
 - Run consumer selection right after Laravel's `TrustHosts`/`TrustProxies` global middleware instead of before it, so a consumer behind a trusted TLS-terminating proxy (`X-Forwarded-Proto: https`) is selected instead of failing every request with `unknown_consumer_route`. Forwarded headers from untrusted addresses are still ignored.
@@ -12,12 +14,11 @@
 - A non-default `identity.connection` now fails with `identity_connection_must_be_default` instead of the generic `invalid_identity_configuration`; the identity connection must be the default database connection.
 - `nvl:auth-identity-bridge:doctor` warns with `stale_consumer_binding` when stored projection owners or user links reference a binding no configured consumer has (for example after renaming `APP_NAME` or moving `APP_URL`), or `binding_check_unavailable` when identity storage cannot be read, and `--strict` now fails on warnings. A correctly configured install still passes `--strict`; JSON output only gains a `warnings` key when there is a warning.
 
-## [7.2.0] - 2026-12-07
-
 <!-- NVL GENERATED CHANGES START -->
 ### Changed
 
 - add non-consumer passthrough and same-app sibling session invalidation
+- Waves 1-3 correctness, security, curl reuse, and skill fixes across 15 packages
 <!-- NVL GENERATED CHANGES END -->
 
 ## [7.1.0] - 2026-11-17
