@@ -20,10 +20,16 @@ class DoctorIdentityBridge extends Command
         $enabled = config('nvl-auth-identity-bridge.enabled', false) === true;
         $code = 'disabled';
         $valid = true;
+        $summary = [];
         if ($enabled) {
             try {
-                app(ConsumerRegistry::class);
+                $registry = app(ConsumerRegistry::class);
                 $code = 'configured';
+                $summary = [
+                    'consumers' => count($registry->names()),
+                    'passthrough_origins' => $registry->passthroughOriginCount(),
+                    'passthrough_paths' => $registry->passthroughPathCount(),
+                ];
             } catch (IdentityException $error) {
                 $code = $error->errorCode;
                 $valid = false;
@@ -35,7 +41,8 @@ class DoctorIdentityBridge extends Command
 
             return self::INVALID;
         }
-        $this->line($format === 'json' ? json_encode(['enabled' => $enabled, 'valid' => $valid, 'code' => $code], JSON_THROW_ON_ERROR) : 'Identity bridge: '.$code);
+        $payload = ['enabled' => $enabled, 'valid' => $valid, 'code' => $code, ...$summary];
+        $this->line($format === 'json' ? json_encode($payload, JSON_THROW_ON_ERROR) : 'Identity bridge: '.$code);
 
         return $valid ? self::SUCCESS : self::FAILURE;
     }

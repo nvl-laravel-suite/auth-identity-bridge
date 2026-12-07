@@ -23,6 +23,12 @@ final readonly class ConsumerRegistry implements JsonSerializable
 
     private string $connection;
 
+    /** @var array<string, true> */
+    private array $passthroughOriginKeys;
+
+    /** @var list<array{origin: non-empty-string, origin_key: string, prefix: non-empty-string}> */
+    private array $passthroughPaths;
+
     /**
      * The host explicitly supplies its effective default/known connections and vetted
      * shared, renewable lock stores. No mutable framework repository is retained.
@@ -35,7 +41,11 @@ final readonly class ConsumerRegistry implements JsonSerializable
     public function __construct(#[\SensitiveParameter] array $configuration, string $defaultConnection, array $connections, array $sharedLockStores, array $cacheStores)
     {
         $configuration = ContextDefinition::snapshot($configuration);
-        ContextDefinition::keys($configuration, ['default_consumer', 'connection', 'consumers', 'service_targets']);
+        if (! array_key_exists('passthrough', $configuration)) {
+            $configuration['passthrough'] = ['origins' => [], 'paths' => []];
+        }
+        ContextDefinition::keys($configuration, ['default_consumer', 'connection', 'consumers', 'service_targets', 'passthrough']);
+        $passthrough = ContextDefinition::passthrough($configuration['passthrough']);
         ContextDefinition::name($defaultConnection);
         $connection = $configuration['connection'] ?? $defaultConnection;
         ContextDefinition::name($connection);
@@ -71,11 +81,26 @@ final readonly class ConsumerRegistry implements JsonSerializable
         }
         self::projectionWriters($consumers);
         self::nativeGroups($consumers);
+        self::validatePassthrough($consumers, $passthrough);
+        $passthroughOriginKeys = [];
+        foreach ($passthrough['origins'] as $origin) {
+            $passthroughOriginKeys[ContextDefinition::originKey($origin)] = true;
+        }
+        $passthroughPaths = [];
+        foreach ($passthrough['paths'] as $entry) {
+            $passthroughPaths[] = [
+                'origin' => $entry['origin'],
+                'origin_key' => ContextDefinition::originKey($entry['origin']),
+                'prefix' => $entry['prefix'],
+            ];
+        }
         $this->consumers = $consumers;
         $this->bindings = $bindings;
         $this->serviceTargets = new ServiceTargetRegistry($configuration['service_targets'], $cacheStores);
         $this->defaultName = $configuration['default_consumer'];
         $this->connection = $connection;
+        $this->passthroughOriginKeys = $passthroughOriginKeys;
+        $this->passthroughPaths = $passthroughPaths;
     }
 
     public function get(string $name): ConsumerContext
@@ -146,6 +171,116 @@ final readonly class ConsumerRegistry implements JsonSerializable
     public function names(): array
     {
         return array_keys($this->consumers);
+    }
+
+    public function isPassthrough(string $origin, string $path): bool
+    {
+        if ($this->passthroughOriginKeys === [] && $this->passthroughPaths === []) {
+            return false;
+        }
+        try {
+            $authority = ContextDefinition::originKey($origin);
+            $normalizedPath = self::requestPath($path);
+        } catch (IdentityException) {
+            return false;
+        }
+        if (isset($this->passthroughOriginKeys[$authority])) {
+            return true;
+        }
+        foreach ($this->passthroughPaths as $entry) {
+            if ($entry['origin_key'] === $authority && ContextDefinition::withinPath($normalizedPath, $entry['prefix'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> */
+    public function sameAppBrowserBindings(string $consumerName): array
+    {
+        $current = $this->get($consumerName);
+        ContextDefinition::require($current->hasBrowser(), 'browser_context_unavailable');
+        $originKey = ContextDefinition::originKey($current->origin());
+        $applicationId = $current->applicationId();
+        $connection = $current->connection();
+        $bindings = [];
+        foreach ($this->consumers as $consumer) {
+            if (
+                $consumer->hasBrowser()
+                && ContextDefinition::originKey($consumer->origin()) === $originKey
+                && $consumer->applicationId() === $applicationId
+                && $consumer->connection() === $connection
+            ) {
+                $bindings[] = $consumer->bindingHash();
+            }
+        }
+
+        return $bindings;
+    }
+
+    public function passthroughOriginCount(): int
+    {
+        return count($this->passthroughOriginKeys);
+    }
+
+    public function passthroughPathCount(): int
+    {
+        return count($this->passthroughPaths);
+    }
+
+    /**
+     * @param  array<string, ConsumerContext>  $consumers
+     * @param  array{origins: list<non-empty-string>, paths: list<array{origin: non-empty-string, prefix: non-empty-string}>}  $passthrough
+     */
+    private static function validatePassthrough(array $consumers, array $passthrough): void
+    {
+        $originKeys = [];
+        foreach ($passthrough['origins'] as $origin) {
+            $originKeys[ContextDefinition::originKey($origin)] = true;
+        }
+        foreach ($consumers as $context) {
+            if (! $context->hasBrowser()) {
+                continue;
+            }
+            $consumerOriginKey = ContextDefinition::originKey($context->appOrigin());
+            ContextDefinition::require(! isset($originKeys[$consumerOriginKey]));
+            $protectedPaths = self::protectedEndpointPaths($context);
+            foreach ($passthrough['paths'] as $entry) {
+                if (ContextDefinition::originKey($entry['origin']) !== $consumerOriginKey) {
+                    continue;
+                }
+                foreach ($protectedPaths as $protected) {
+                    ContextDefinition::require(
+                        ! ContextDefinition::withinPath($protected, $entry['prefix'])
+                        && ! ContextDefinition::withinPath($entry['prefix'], $protected),
+                    );
+                }
+            }
+        }
+    }
+
+    /** @return list<string> */
+    private static function protectedEndpointPaths(ConsumerContext $context): array
+    {
+        $paths = [];
+        foreach (['browser.redirect_uri', 'browser.post_logout_redirect_uri', 'routes.event_uri', 'routes.backchannel_logout_uri'] as $key) {
+            $url = $context->value($key);
+            if (is_string($url)) {
+                $path = parse_url($url, PHP_URL_PATH);
+                $paths[] = rtrim(is_string($path) ? $path : '/', '/') ?: '/';
+            }
+        }
+        if ($context->value('routes.enabled') === true) {
+            $prefix = $context->value('routes.path_prefix');
+            if (is_string($prefix)) {
+                $base = rtrim($prefix, '/');
+                $paths[] = $base.'/auth';
+                $paths[] = $base.'/signed-out';
+            }
+        }
+
+        return array_values(array_unique($paths));
     }
 
     /** @param array<string, ConsumerContext> $consumers */

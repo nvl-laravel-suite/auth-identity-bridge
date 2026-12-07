@@ -37,7 +37,7 @@ return [
             'routes' => ['enabled' => true, 'path_prefix' => '/', 'guard' => 'identity',
                 'event_uri' => rtrim((string) env('APP_URL'), '/').'/identity/events',
                 'backchannel_logout_uri' => rtrim((string) env('APP_URL'), '/').'/auth/backchannel-logout'],
-            'callbacks' => ['event_secret' => env('IDENTITY_EVENT_SECRET'), 'event_secret_previous' => env('IDENTITY_EVENT_SECRET_PREVIOUS'), 'event_secret_previous_expires_at' => env('IDENTITY_EVENT_SECRET_PREVIOUS_EXPIRES_AT')],
+            'callbacks' => ['event_secret' => env('IDENTITY_EVENT_SECRET'), 'event_secret_previous' => env('IDENTITY_EVENT_SECRET_PREVIOUS'), 'event_secret_previous_expires_at' => env('IDENTITY_EVENT_SECRET_PREVIOUS_EXPIRES_AT'), 'invalidate_same_app_siblings' => false],
             'users' => ['model' => null, 'factory' => EloquentNativeUserFactory::class, 'resolver' => EloquentIdentityUserResolver::class, 'mapper' => EloquentNativeUserMapper::class, 'fields' => [], 'identity_projection_writer' => 'default', 'identity_projection_epoch' => 1, 'native_group' => null, 'protected_fields' => [], 'local_fields' => [], 'readonly_fields' => [], 'lifecycle_policy' => RetainedNativeLifecycle::class],
             'sync' => ['enabled' => false, 'provision_missing' => false, 'import_enabled' => false],
             'local' => ['idle_seconds' => 1800, 'absolute_seconds' => 43200, 'transaction_seconds' => 300],
@@ -55,5 +55,9 @@ return [
             'cache_store' => env('CACHE_STORE', 'database'),
             'http' => ['ca_bundle' => env('IDENTITY_CA_BUNDLE'), 'max_response_bytes' => 131072],
         ],
+    ],
+    'passthrough' => [
+        'origins' => [],
+        'paths' => [],
     ],
 ];

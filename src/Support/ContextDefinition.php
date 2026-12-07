@@ -21,7 +21,9 @@ use ReflectionClass;
  * @phpstan-type Http array{ca_bundle: non-empty-string|null, max_response_bytes: int}
  * @phpstan-type Routes array{enabled: bool, path_prefix: non-empty-string, guard: non-empty-string, event_uri: non-empty-string, backchannel_logout_uri: non-empty-string}
  * @phpstan-type Session array{cookie: non-empty-string, domain: non-empty-string|null, path: non-empty-string, secure: true, http_only: true, same_site: 'lax'|'none', partitioned: bool, driver: 'array'|'database'|'file'|'redis'|'memcached'|'dynamodb'|'cookie', connection: non-empty-string|null, store: non-empty-string|null, table: non-empty-string, encrypt: bool, lifetime: int, expire_on_close: bool, files: non-empty-string|null, lottery: array{int, int}, prefix: non-empty-string|null, serialization: 'php'|'json', block: bool, block_store: non-empty-string|null, block_lock_seconds: int, block_wait_seconds: int}
- * @phpstan-type Callbacks array{event_secret: non-empty-string|null, event_secret_previous: non-empty-string|null, event_secret_previous_expires_at: non-empty-string|null}
+ * @phpstan-type Callbacks array{event_secret: non-empty-string|null, event_secret_previous: non-empty-string|null, event_secret_previous_expires_at: non-empty-string|null, invalidate_same_app_siblings: bool}
+ * @phpstan-type PassthroughPath array{origin: non-empty-string, prefix: non-empty-string}
+ * @phpstan-type Passthrough array{origins: list<non-empty-string>, paths: list<PassthroughPath>}
  * @phpstan-type NativeGroup array{name: non-empty-string, writer: non-empty-string, epoch: positive-int}
  * @phpstan-type MappingInput string|array{column: string, transform?: class-string<\IdentityPlatform\Laravel\Users\NativeValueTransform>|null, cast?: string|null, options?: array<array-key, mixed>}
  * @phpstan-type Users array{model: class-string<\Illuminate\Database\Eloquent\Model&\Illuminate\Contracts\Auth\Authenticatable>|null, factory: class-string<\IdentityPlatform\Laravel\Users\NativeUserFactory>|null, resolver: class-string<\IdentityPlatform\Laravel\Users\IdentityUserResolver>|null, mapper: class-string<\IdentityPlatform\Laravel\Users\NativeUserMapper>|null, fields: array<string, MappingInput>, identity_projection_writer: non-empty-string|null, protected_fields: list<string>, local_fields: list<string>, readonly_fields: list<string>, lifecycle_policy: class-string<\IdentityPlatform\Laravel\Users\NativeLifecyclePolicy>|null, identity_projection_epoch: positive-int, native_group: NativeGroup|null}
@@ -338,7 +340,8 @@ final class ContextDefinition
     /** @phpstan-assert =Callbacks $callbacks */
     private static function callbacks(#[\SensitiveParameter] mixed $callbacks): void
     {
-        self::keys($callbacks, ['event_secret', 'event_secret_previous', 'event_secret_previous_expires_at']);
+        self::keys($callbacks, ['event_secret', 'event_secret_previous', 'event_secret_previous_expires_at', 'invalidate_same_app_siblings']);
+        self::boolean($callbacks['invalidate_same_app_siblings']);
         foreach (['event_secret', 'event_secret_previous'] as $key) {
             if ($callbacks[$key] !== null) {
                 self::text($callbacks[$key], 1024);
@@ -436,5 +439,38 @@ final class ContextDefinition
         self::require(count(array_unique($scopes)) === count($value['scopes']));
         self::name($value['cache_store']);
         self::http($value['http']);
+    }
+
+    /**
+     * @return Passthrough
+     */
+    public static function passthrough(#[\SensitiveParameter] mixed $value): array
+    {
+        self::keys($value, ['origins', 'paths']);
+        self::require(is_array($value['origins']) && array_is_list($value['origins']));
+        self::require(is_array($value['paths']) && array_is_list($value['paths']));
+        $origins = [];
+        $seenOrigins = [];
+        foreach ($value['origins'] as $origin) {
+            self::origin($origin);
+            $key = self::originKey($origin);
+            self::require(! isset($seenOrigins[$key]));
+            $seenOrigins[$key] = true;
+            $origins[] = $origin;
+        }
+        $paths = [];
+        $seenPaths = [];
+        foreach ($value['paths'] as $entry) {
+            self::keys($entry, ['origin', 'prefix']);
+            self::origin($entry['origin']);
+            self::path($entry['prefix']);
+            self::require($entry['prefix'] !== '/' && ! str_ends_with($entry['prefix'], '/'));
+            $pairKey = self::originKey($entry['origin'])."\0".$entry['prefix'];
+            self::require(! isset($seenPaths[$pairKey]));
+            $seenPaths[$pairKey] = true;
+            $paths[] = ['origin' => $entry['origin'], 'prefix' => $entry['prefix']];
+        }
+
+        return ['origins' => $origins, 'paths' => $paths];
     }
 }

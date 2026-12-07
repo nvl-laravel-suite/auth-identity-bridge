@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IdentityPlatform\Laravel\Http\Middleware;
 
 use Closure;
+use IdentityPlatform\Laravel\Authorization\IdentityAccess;
 use IdentityPlatform\Laravel\Exceptions\IdentityException;
 use IdentityPlatform\Laravel\Identity;
 use IdentityPlatform\Laravel\Support\ConsumerGraph;
@@ -16,6 +17,7 @@ use IdentityPlatform\Laravel\Support\FrameworkSessionScope;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Facade;
 use Symfony\Component\HttpFoundation\Response;
 
 /** Global middleware: trusted selection happens before Router gathers controller middleware. */
@@ -37,6 +39,28 @@ final readonly class SelectConsumer
         $route = $this->router->getRoutes()->match($request);
         $route->flushController();
         $name = $route->defaults['identity_consumer'] ?? null;
+        if ($name === null && $this->registry->isPassthrough($request->getSchemeAndHttpHost(), $request->getPathInfo())) {
+            $previous = ContainerInstances::all($this->app)[ConsumerGraph::class] ?? null;
+            $previousFacade = (Closure::bind(static fn () => Facade::$resolvedInstance[IdentityAccess::class] ?? null, null, Facade::class))();
+            $this->app->forgetInstance(ConsumerGraph::class);
+            Facade::clearResolvedInstance(IdentityAccess::class);
+            $request->attributes->remove('identity.consumer');
+            try {
+                return $next($request);
+            } finally {
+                $route->flushController();
+                $this->app->forgetInstance(ConsumerGraph::class);
+                if ($previous !== null) {
+                    $this->app->instance(ConsumerGraph::class, $previous);
+                }
+                Facade::clearResolvedInstance(IdentityAccess::class);
+                if ($previousFacade !== null) {
+                    (Closure::bind(static function () use ($previousFacade): void {
+                        Facade::$resolvedInstance[IdentityAccess::class] = $previousFacade;
+                    }, null, Facade::class))();
+                }
+            }
+        }
         try {
             if ($name !== null) {
                 ContextDefinition::require(is_string($name), 'unknown_consumer_route');

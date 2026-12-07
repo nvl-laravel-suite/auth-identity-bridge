@@ -9,6 +9,7 @@ use IdentityPlatform\Laravel\Exceptions\IdentityException;
 use IdentityPlatform\Laravel\Models\IdentityInbox;
 use IdentityPlatform\Laravel\Models\IdentitySession;
 use IdentityPlatform\Laravel\Support\ConsumerGraph;
+use IdentityPlatform\Laravel\Support\ConsumerRegistry;
 use IdentityPlatform\Laravel\Support\IdentityConfig;
 use IdentityPlatform\Laravel\Sync\UserSyncManager;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 /** Receipts and local authority changes commit on the consumer's own connection. */
 final class CallbackRepository
 {
-    public function __construct(private ConsumerGraph $graph, private IdentityConfig $config) {}
+    public function __construct(private ConsumerGraph $graph, private IdentityConfig $config, private ConsumerRegistry $registry) {}
 
     /**
      * @param  array{event_id: string, type: string, subject: string|null, ...}  $event
@@ -33,7 +34,10 @@ final class CallbackRepository
             ], true)) {
                 return 0;
             }
-            $query = $this->sessions();
+            $bindings = $this->config->value('callbacks.invalidate_same_app_siblings', false)
+                ? $this->registry->sameAppBrowserBindings($this->config->name())
+                : [$this->config->bindingHash()];
+            $query = $this->sessions($bindings);
             if (str_starts_with($event['type'], 'grant.') || $event['type'] === 'profile.invalidated') {
                 $query->where('subject', $event['subject']);
             }
@@ -57,7 +61,7 @@ final class CallbackRepository
     public function logout(array $claims, string $bodyHash): array
     {
         return $this->receive('oidc_logout', $claims['jti'], $bodyHash, function () use ($claims): int {
-            $query = $this->sessions();
+            $query = IdentitySession::query()->where('binding_hash', $this->config->bindingHash());
             if (isset($claims['sid'])) {
                 $query->where('sid', $claims['sid']);
             }
@@ -101,10 +105,11 @@ final class CallbackRepository
     }
 
     /**
+     * @param  list<string>  $bindings
      * @return Builder<IdentitySession>
      */
-    private function sessions(): Builder
+    private function sessions(array $bindings): Builder
     {
-        return IdentitySession::query()->where('binding_hash', $this->config->bindingHash());
+        return IdentitySession::query()->whereIn('binding_hash', $bindings);
     }
 }

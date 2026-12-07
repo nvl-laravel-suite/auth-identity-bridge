@@ -32,7 +32,10 @@ final readonly class Identity
 
     public function consumer(string $name, ?Request $request = null): ConsumerGraph
     {
-        return new ConsumerGraph($this->app, $this->registry->get($name), $request ?? new Request);
+        $graph = new ConsumerGraph($this->app, $this->registry->get($name), $request ?? new Request);
+        $graph->instance(ConsumerRegistry::class, $this->registry);
+
+        return $graph;
     }
 
     public function byBinding(string $binding): ConsumerGraph

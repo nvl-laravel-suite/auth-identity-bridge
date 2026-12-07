@@ -72,6 +72,11 @@ class IdentityServiceProvider extends ServiceProvider
         $this->app->singleton(ServiceTargetRegistry::class, fn (Application $app) => $app->make(ConsumerRegistry::class)->serviceTargets());
         $this->app->bind(ConsumerGraph::class, fn () => throw new IdentityException('consumer_selection_required'));
         foreach (ConsumerGraph::SERVICES as $service) {
+            if ($service === DelegationBoundary::class) {
+                $this->app->bind($service, fn (Application $app) => new DelegationBoundary($app));
+
+                continue;
+            }
             $this->app->bind($service, fn (Application $app) => $app->make(ConsumerGraph::class)->make($service));
         }
         $this->callAfterResolving('url', function (UrlGenerator $url): void {
