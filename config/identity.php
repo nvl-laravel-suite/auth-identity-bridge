@@ -10,6 +10,7 @@ use Illuminate\Support\Str;
 
 return [
     'default_consumer' => 'default',
+    // Null or the name of database.default: ordinary actions fence the identity session and host writes in one transaction.
     'connection' => env('IDENTITY_DB_CONNECTION'),
     'consumers' => [
         'default' => [
@@ -21,6 +22,7 @@ return [
                 'id_token_algorithm' => env('IDENTITY_ID_TOKEN_ALGORITHM', 'EdDSA'),
             ],
             'resource' => env('IDENTITY_RESOURCE_CLIENT_ID') === null && env('IDENTITY_RESOURCE_CLIENT_SECRET') === null ? null : ['client_id' => env('IDENTITY_RESOURCE_CLIENT_ID'), 'client_secret' => env('IDENTITY_RESOURCE_CLIENT_SECRET')],
+            // Issuer, browser client_id, application_id, app_origin and the session cookie name form the stored consumer binding; keep them stable (UPGRADING.md).
             'session' => [
                 'cookie' => env('SESSION_COOKIE', Str::slug((string) env('APP_NAME', 'laravel')).'-session'),
                 'domain' => env('SESSION_DOMAIN'), 'path' => env('SESSION_PATH', '/'),

@@ -31,6 +31,8 @@ use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Contracts\Routing\UrlGenerator;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\Kernel as LaravelKernel;
+use Illuminate\Http\Middleware\TrustHosts;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\JobQueueing;
@@ -92,7 +94,7 @@ class IdentityServiceProvider extends ServiceProvider
             }
         });
         $this->callAfterResolving(Kernel::class, function (LaravelKernel $kernel): void {
-            $kernel->prependMiddleware(SelectConsumer::class);
+            $kernel->setGlobalMiddleware(self::withConsumerSelection($kernel->getGlobalMiddleware()));
             $kernel->appendMiddlewareToGroup('web', DelegationBoundary::class);
             $kernel->addToMiddlewarePriorityAfter(StartSession::class, DelegationBoundary::class);
         });
@@ -144,6 +146,27 @@ class IdentityServiceProvider extends ServiceProvider
             $this->loadRoutesFrom(__DIR__.'/../routes/web.php');
         }
         $this->publishes([__DIR__.'/../config/identity.php' => config_path('identity.php')], 'identity-config');
+    }
+
+    /**
+     * Run consumer selection right after Laravel's host/proxy trust middleware, so the
+     * selected origin uses the scheme and host resolved from trusted proxies only.
+     *
+     * @param  array<int, mixed>  $middleware
+     * @return list<mixed>
+     */
+    private static function withConsumerSelection(array $middleware): array
+    {
+        $middleware = array_values(array_filter($middleware, static fn (mixed $entry): bool => $entry !== SelectConsumer::class));
+        $position = 0;
+        foreach ($middleware as $index => $entry) {
+            if (is_string($entry) && (is_a($entry, TrustProxies::class, true) || is_a($entry, TrustHosts::class, true))) {
+                $position = $index + 1;
+            }
+        }
+        array_splice($middleware, $position, 0, [SelectConsumer::class]);
+
+        return $middleware;
     }
 
     private function setupCommand(): bool

@@ -21,6 +21,35 @@ $browser = $graph->make(\IdentityPlatform\Laravel\Auth\BrowserLifecycle::class);
 
 Keep custom browser routes in the normal `web`/`identity.safety` pipeline, with exact consumer route defaults and the early delegation boundary. Add an explicit allowed delegation operation only for a genuine delegated business route. A state endpoint does not admit a delegated mutation. Keep resource policies and existing ordinary/delegated action runners.
 
+## Host routes and middleware
+
+Selection runs in the global middleware stack right after Laravel's `TrustHosts`/`TrustProxies`. Behind a TLS-terminating proxy, trust that proxy (`trustProxies(at: ...)`) so the forwarded HTTPS scheme and host select the consumer; untrusted forwarded headers are ignored.
+
+Route middleware aliases:
+
+| Alias | Effect |
+| --- | --- |
+| `identity.safety` | Refuses unsafe methods without the exact consumer `Origin` and duplicate session cookies; adds `no-store` and hardening headers. |
+| `identity.session` | Requires a live local identity session (`sign_in_required` otherwise). |
+| `identity.permission:{name}`, `identity.role:{name}` | Requires the permission or role in the current decision; writes require a matching `context_version` and a fresh decision. |
+| `identity.organization:{routeParameter}` | Requires the decision's organization to equal that route parameter (a model's key is used). |
+| `identity.mfa` | Requires a fresh decision with recent MFA. |
+| `identity.credential:{kind}[,{organizationParameter}]` | Verifies `Authorization: Bearer` online through `Services\ResourceVerifier` on the consumer's separate `resource` credential plane; `kind` is `human_token`, `personal_key`, `machine_key` or `service_token`. Later `identity.permission`/`identity.role` checks use the verified credential principal. |
+
+A consumer without a `browser` plane is never selected by origin and path. Give each of its routes `->defaults('identity_consumer', '<name>')` and keep them out of the `web` group; a browser consumer's bearer-only route also adds `->defaults('identity_stateless', true)`. The bridge refuses `web` on a stateless route with `consumer_route_mismatch`.
+
+Delegation (impersonation) start, callback and stop are host routes. Register them at exactly `{path_prefix}/auth/delegation/start` (POST), `/auth/delegation/callback` (GET) and `/auth/delegation/stop` (POST), named `identity.<consumer>.delegation.start|callback|stop`, because the provider returns to the registered callback path and `DelegationBoundary` admits only `delegation.stop`, `delegation.callback`, `logout` and `central-logout` while an overlay is active:
+
+```php
+Route::middleware(['identity.safety', 'identity.session'])->group(function () {
+    Route::post('/auth/delegation/start', [DelegationController::class, 'start'])->name('identity.default.delegation.start')->defaults('identity_consumer', 'default');
+    Route::get('/auth/delegation/callback', [DelegationController::class, 'callback'])->name('identity.default.delegation.callback')->defaults('identity_consumer', 'default');
+    Route::post('/auth/delegation/stop', [DelegationController::class, 'stop'])->name('identity.default.delegation.stop')->defaults('identity_consumer', 'default');
+});
+```
+
+The controllers call `DelegationManager::start()`, `redeem($request, $request->only(['code', 'state']))` and `stop()`.
+
 ## Public lifecycle
 
 | Method | Result |
@@ -108,7 +137,7 @@ Blade uses normal POST navigation, native CSRF and escaped safe presentation:
 @endif
 ```
 
-A host JSON state action can return `response()->json(Identity::browser()->state())`. On a permitted POST route the controller can return `response()->json(['redirect' => Identity::browser()->startSignIn($request, '/documents')])`; JavaScript sends the CSRF header and uses `window.location.assign(result.redirect)`. Do not persist these state/decision props into a cross-session cache. Context forms send the displayed local version, and stale forms receive 409 rather than silently switching authority.
+A host JSON state action can return `response()->json(Identity::browser()->state())`. On a permitted POST route the controller can return `response()->json(['redirect' => Identity::browser()->startSignIn($request, '/documents')])`; JavaScript sends the CSRF token (`X-CSRF-TOKEN`, or the `X-XSRF-TOKEN` header axios and Inertia derive from the encrypted `XSRF-TOKEN` cookie) and uses `window.location.assign(result.redirect)`. Do not persist these state/decision props into a cross-session cache. Context forms send the displayed local version, and stale forms receive 409 rather than silently switching authority.
 
 ## Inertia and Livewire recipes
 

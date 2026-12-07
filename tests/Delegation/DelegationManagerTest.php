@@ -385,6 +385,23 @@ class DelegationManagerTest extends TestCase
         $this->withSession(['identity.session' => 'ledger-1'])->get('/unregistered-admin')->assertStatus(403)->assertExactJson(['error' => 'delegation_route_forbidden']);
     }
 
+    public function test_actual_web_pipeline_lets_only_exit_routes_through_an_active_overlay(): void
+    {
+        $this->activate();
+        $actions = ['delegation.stop' => 'post', 'delegation.callback' => 'get', 'logout' => 'post', 'central-logout' => 'post', 'delegation.start' => 'post'];
+        foreach ($actions as $action => $method) {
+            \Illuminate\Support\Facades\Route::middleware('web')->{$method}('/exit-probe/'.$action, fn () => 'passed')->name('identity.one.'.$action);
+        }
+        foreach ($actions as $action => $method) {
+            $response = $this->withSession(['identity.session' => 'ledger-1'])->{$method}('/exit-probe/'.$action);
+            if ($action === 'delegation.start') {
+                $response->assertStatus(403)->assertExactJson(['error' => 'delegation_route_forbidden']);
+            } else {
+                $response->assertOk()->assertSeeText('passed');
+            }
+        }
+    }
+
     public function test_browser_handoff_state_cannot_be_replayed_or_consumed_from_another_browser(): void
     {
         $manager = app(DelegationManager::class);

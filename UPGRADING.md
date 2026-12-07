@@ -2,6 +2,14 @@
 
 The initial suite package uses the 7.x family version. Replace the Composer requirement `identity-platform/laravel` with `nvl/auth-identity-bridge`. PHP imports remain `IdentityPlatform\Laravel`. Publish the bridge configuration and explicitly enable it after configuring named consumers. Preserve existing tables, migration history, keys, credentials, session ownership and callback configuration; do not reset the database.
 
+## Stable consumer binding
+
+A browser consumer's binding hash is derived from its issuer, `browser.client_id`, `application_id`, `app_origin` and session cookie name. The default cookie name comes from `SESSION_COOKIE` or, when unset, from `APP_NAME`; `app_origin` defaults to `APP_URL`. The first sign-in of every user pins a projection owner row, native links and sync state to that hash. Renaming `APP_NAME`, setting or changing `SESSION_COOKIE`, moving `APP_URL` or rotating the client ID therefore changes the binding, and each existing user's next sign-in fails with `identity_projection_owner_fenced` (409); `ProjectionOwnership::transfer()` deliberately refuses a handoff. Pin these values explicitly in production configuration and change them only through a coordinated migration. `nvl:auth-identity-bridge:doctor` reports `stale_consumer_binding` when stored owner rows or user links reference a binding no configured consumer has, and fails under `--strict`.
+
+## Consumer selection behind trusted proxies
+
+Consumer selection now runs in the global middleware stack immediately after Laravel's `TrustHosts`/`TrustProxies` instead of first. Behind a TLS-terminating proxy, configure `trustProxies(at: ...)` for that proxy so `X-Forwarded-Proto`/`X-Forwarded-Host` resolve the HTTPS consumer origin; forwarded headers from untrusted addresses are still ignored and an `http` request remains `unknown_consumer_route`.
+
 ## Symfony MIME security floor
 
 Laravel 13 consumers must use `symfony/mime` 8.1.10 or newer for [CVE-2026-45070](https://symfony.com/blog/cve-2026-45070-email-header-injection-via-non-token-characters-in-mime-parameter-names). This bridge rejects older MIME versions. Update the bridge and that transitive package together with `composer update nvl/auth-identity-bridge symfony/mime --with-dependencies --minimal-changes`, review the lock diff, then run `composer audit --locked` and the consuming app's affected tests. Commit the host lock file in the host's own repository.

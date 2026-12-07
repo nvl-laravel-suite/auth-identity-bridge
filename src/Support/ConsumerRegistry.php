@@ -49,7 +49,9 @@ final readonly class ConsumerRegistry implements JsonSerializable
         ContextDefinition::name($defaultConnection);
         $connection = $configuration['connection'] ?? $defaultConnection;
         ContextDefinition::name($connection);
-        ContextDefinition::require($connection === $defaultConnection && in_array($connection, $connections, true));
+        ContextDefinition::require(in_array($connection, $connections, true));
+        // Ordinary actions fence the identity session and host writes in one transaction on the default connection.
+        ContextDefinition::require($connection === $defaultConnection, 'identity_connection_must_be_default');
         ContextDefinition::require(is_array($configuration['consumers']) && is_array($configuration['service_targets']));
         if ($configuration['consumers'] === []) {
             ContextDefinition::require($configuration['default_consumer'] === null && $configuration['service_targets'] !== []);

@@ -6,6 +6,7 @@ namespace IdentityPlatform\Laravel\Tests\Auth;
 
 use Closure;
 use IdentityPlatform\Laravel\Auth\AuthStatePresenter;
+use IdentityPlatform\Laravel\Auth\BrowserCommand;
 use IdentityPlatform\Laravel\Auth\BrowserLifecycle;
 use IdentityPlatform\Laravel\Auth\SessionManager;
 use IdentityPlatform\Laravel\Delegation\OverlayRepository;
@@ -24,6 +25,7 @@ use IdentityPlatform\Laravel\Sync\UserProjectionRepository;
 use IdentityPlatform\Laravel\Sync\UserSynchronizer;
 use IdentityPlatform\Laravel\Tests\Oidc\ProviderFixture;
 use IdentityPlatform\Laravel\Tests\TestCase;
+use Illuminate\Cookie\CookieValuePrefix;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Request;
 use Illuminate\Session\ArraySessionHandler;
@@ -423,6 +425,27 @@ class HeadlessLifecycleTest extends TestCase
             self::assertSame('context_changed', $error->errorCode);
         }
         self::assertSame(1, $this->row($request)->context_version);
+    }
+
+    public function test_public_commands_accept_the_encrypted_xsrf_header_axios_sends(): void
+    {
+        $command = $this->graph()->make(BrowserCommand::class);
+        $request = $this->browser('POST');
+        $request->headers->set('Origin', 'https://consumer.test');
+        $cookie = fn (string $token): string => app('encrypter')->encrypt(CookieValuePrefix::create('XSRF-TOKEN', app('encrypter')->getKey()).$token, false);
+
+        $request->headers->set('X-XSRF-TOKEN', $cookie($request->session()->token()));
+        $command->assert($request);
+
+        foreach ([$cookie('incorrect'), 'not-encrypted', $request->session()->token()] as $header) {
+            $request->headers->set('X-XSRF-TOKEN', $header);
+            try {
+                $command->assert($request);
+                self::fail('Forged XSRF header accepted');
+            } catch (IdentityException $error) {
+                self::assertSame('csrf_refused', $error->errorCode);
+            }
+        }
     }
 
     public function test_unselected_state_refuses_a_browser_pointer_changed_during_projection(): void

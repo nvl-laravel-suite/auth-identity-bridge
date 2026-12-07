@@ -14,6 +14,7 @@ use IdentityPlatform\Laravel\Support\IdentityVault;
 use IdentityPlatform\Laravel\Tests\TestCase;
 use Illuminate\Contracts\Routing\ResponseFactory;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Redirect;
@@ -64,6 +65,25 @@ class ConsumerPipelineTest extends TestCase
         $this->getJson('https://consumer.test/bound-controller?consumer=untrusted')->assertOk()->assertJsonPath('client', 'web-1');
         $this->assertSame($before, config('session'));
         $this->getJson('https://wrong.test/bound-controller')->assertStatus(404);
+    }
+
+    public function test_selection_sees_https_forwarded_by_a_trusted_proxy_only(): void
+    {
+        Route::middleware('web')->get('/bound-controller', BoundController::class);
+        $proto = ['X-Forwarded-Proto' => 'https'];
+        $host = ['X-Forwarded-Proto' => 'https', 'X-Forwarded-Host' => 'second.test'];
+
+        $this->getJson('http://consumer.test/bound-controller', $proto)->assertStatus(404);
+        $this->getJson('http://consumer.test/bound-controller', $host)->assertStatus(404);
+
+        TrustProxies::at('127.0.0.1');
+        try {
+            $this->getJson('http://consumer.test/bound-controller', $proto)->assertOk()->assertJsonPath('client', 'web-1');
+            $this->getJson('http://consumer.test/bound-controller', $host)->assertOk()->assertJsonPath('client', 'web-2');
+            $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9'])->getJson('http://consumer.test/bound-controller', $host)->assertStatus(404);
+        } finally {
+            TrustProxies::flushState();
+        }
     }
 
     public function test_encoded_unicode_resource_tail_keeps_the_trusted_consumer(): void

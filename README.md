@@ -15,14 +15,16 @@ Composer discovers `IdentityPlatform\Laravel\Providers\AuthIdentityBridgeService
 
 The standalone manifest requires security-patched Symfony HTTP Foundation and excludes affected HTTP Kernel and Routing releases. The minimum patched versions are 7.4.23 on Symfony 7 and 8.1.11 on Symfony 8.
 
-Choose the migration owner before the first run. To load the unchanged vendor migrations, enable `nvl-auth-identity-bridge.enabled` and leave `nvl-auth-identity-bridge.migrations.enabled` true. Alternatively, publish `nvl-auth-identity-bridge-migrations` once and set the migration flag false before running the application-owned copies. Review the intended `identity.connection` and native connection first; preserve migration filenames, applied history and existing data. Never run both sets of copies.
+Choose the migration owner before the first run. To load the unchanged vendor migrations, enable `nvl-auth-identity-bridge.enabled` and leave `nvl-auth-identity-bridge.migrations.enabled` true. Alternatively, publish `nvl-auth-identity-bridge-migrations` once and set the migration flag false before running the application-owned copies. Review the intended `identity.connection` and native connection first: `identity.connection` must be `null` or name the default database connection, because ordinary actions fence the identity session and host writes in one transaction (otherwise every request and the doctor report `identity_connection_must_be_default`). Preserve migration filenames, applied history and existing data. Never run both sets of copies.
 
 ```sh
 php artisan migrate --no-interaction
 php artisan nvl:auth-identity-bridge:doctor --strict
 ```
 
-The doctor validates local configuration without contacting the provider. A configured result does not qualify an OIDC registration, callback delivery, production cache or deployment. Follow the installed [installation reference](resources/boost/skills/nvl-auth-identity-bridge/references/installation.md) and [upgrade guide](UPGRADING.md) for publication and existing installations. The package uses a proprietary license; see [LICENSE](LICENSE).
+Each browser consumer's issuer, `browser.client_id`, `application_id`, `app_origin` (`APP_URL`) and session cookie name (`SESSION_COOKIE`, otherwise derived from `APP_NAME`) form its stored binding; treat them as stable identity and read [Stable consumer binding](UPGRADING.md#stable-consumer-binding) before changing any of them.
+
+The doctor validates local configuration without contacting the provider and warns about stored ownership pinned to a binding no configured consumer has; `--strict` fails on warnings as well as errors. A configured result does not qualify an OIDC registration, callback delivery, production cache or deployment. Follow the installed [installation reference](resources/boost/skills/nvl-auth-identity-bridge/references/installation.md) and [upgrade guide](UPGRADING.md) for publication and existing installations. The package uses a proprietary license; see [LICENSE](LICENSE).
 
 ## Integration contracts
 
