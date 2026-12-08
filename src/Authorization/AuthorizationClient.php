@@ -63,7 +63,7 @@ final class AuthorizationClient
         Contract::require(($data['contract'] ?? null) === $contract && ($data['issuer'] ?? null) === $this->config->issuer()
             && ($data['subject'] ?? null) === $subject && ($data['central_session_id'] ?? null) === $sid
             && ($data['application_id'] ?? null) === $this->config->applicationId() && ($data['client_id'] ?? null) === $this->config->clientId()
-            && Contract::lifetime($data));
+            && Contract::lifetime($data, 60, 5));
     }
 
     /**
@@ -108,7 +108,7 @@ final class AuthorizationClient
         if ($data['assurance'] !== null) {
             $assurance = $data['assurance'];
             Contract::require(is_array($assurance) && Contract::keys($assurance, ['central_session_id', 'method', 'verified_at']));
-            Contract::require($assurance['central_session_id'] === $sid && $assurance['method'] === 'totp_or_recovery' && Contract::date($assurance['verified_at']) !== null && Contract::date($assurance['verified_at']) <= microtime(true));
+            Contract::require($assurance['central_session_id'] === $sid && $assurance['method'] === 'totp_or_recovery' && Contract::date($assurance['verified_at']) !== null && Contract::date($assurance['verified_at']) <= microtime(true) + 5);
         }
 
     }

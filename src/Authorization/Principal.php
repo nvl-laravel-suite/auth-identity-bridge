@@ -67,7 +67,7 @@ final readonly class Principal
         return $this->current() && $maxAgeSeconds > 0 && ($this->decision['contract'] ?? null) === 'platform-authorization-snapshot.v1'
             && ($assurance['central_session_id'] ?? null) === ($this->decision['central_session_id'] ?? null)
             && ($assurance['method'] ?? null) === 'totp_or_recovery' && $verified !== null
-            && $verified <= microtime(true) && microtime(true) - $verified <= min($maxAgeSeconds, 300);
+            && $verified <= microtime(true) + 5 && microtime(true) - $verified <= min($maxAgeSeconds, 300);
     }
 
     /** @phpstan-impure */

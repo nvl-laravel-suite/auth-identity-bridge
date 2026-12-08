@@ -12,6 +12,7 @@ use IdentityPlatform\Laravel\Support\ContainerInstances;
 use IdentityPlatform\Laravel\Tests\EnabledBridgeTestCase;
 use Illuminate\Http\Request;
 use Illuminate\Session\SessionManager as LaravelSessionManager;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Route;
 
@@ -198,6 +199,10 @@ it('fails closed with consumer_selection_required when Identity services are cal
     $this->getJson('https://giftcometrue.test/up/probe-access')
         ->assertStatus(503)
         ->assertJsonPath('error', 'consumer_selection_required');
+
+    // Framework listeners (e.g. Telescope/Sentry in terminate()) resolve the Auth guard after SelectConsumer exits;
+    // the guard must return null instead of throwing consumer_selection_required after headers are sent.
+    expect(Auth::guard('web')->user())->toBeNull();
 });
 
 it('never allows passthrough to bypass a route with an explicit identity_consumer default', function (): void {

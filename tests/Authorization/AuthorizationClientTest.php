@@ -94,6 +94,35 @@ final class AuthorizationClientTest extends TestCase
         self::assertFalse($principal->hasRole('reader'));
     }
 
+    public function test_contexts_and_snapshots_tolerate_small_provider_clock_skew_and_reject_large_future_drift(): void
+    {
+        $now = time();
+        $skewedContexts = [
+            'contract' => 'platform-authorization-contexts.v1', 'issuer' => 'https://identity.test/api/auth',
+            'subject' => 'person-1', 'central_session_id' => 'sid-1', 'application_id' => 'app-1', 'client_id' => 'web-1',
+            'contexts' => [['selection' => ['organizationId' => 'org-1', 'roleId' => 'role-1'], 'applicationName' => 'App', 'organizationName' => 'Organization', 'roleName' => 'Reader']],
+            'issued_at' => gmdate('Y-m-d\TH:i:s\Z', $now + 2), 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $now + 61),
+        ];
+        $skewedSnapshot = $this->snapshot();
+        $skewedSnapshot['issued_at'] = gmdate('Y-m-d\TH:i:s\Z', $now + 2);
+        $skewedSnapshot['expires_at'] = gmdate('Y-m-d\TH:i:s\Z', $now + 61);
+        $skewedSnapshot['assurance']['verified_at'] = gmdate('Y-m-d\TH:i:s\Z', $now + 2);
+
+        $tooFarFuture = $skewedContexts;
+        $tooFarFuture['issued_at'] = gmdate('Y-m-d\TH:i:s\Z', $now + 10);
+        $tooFarFuture['expires_at'] = gmdate('Y-m-d\TH:i:s\Z', $now + 69);
+
+        Http::fakeSequence()->push($skewedContexts)->push($skewedSnapshot)->push($tooFarFuture);
+
+        $client = $this->app->make(AuthorizationClient::class);
+        self::assertCount(1, $client->contexts('synthetic-token', 'person-1', 'sid-1')['contexts']);
+        $principal = new Principal($client->snapshot('synthetic-token', 'person-1', 'sid-1', ['organizationId' => 'org-1', 'roleId' => 'role-1']));
+        self::assertTrue($principal->recentMfa());
+
+        $this->expectException(IdentityException::class);
+        $client->contexts('synthetic-token', 'person-1', 'sid-1');
+    }
+
     private function snapshot(): array
     {
         return [

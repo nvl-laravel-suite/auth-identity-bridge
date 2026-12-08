@@ -6,19 +6,22 @@ namespace IdentityPlatform\Laravel\Http\Middleware;
 
 use Closure;
 use IdentityPlatform\Laravel\Exceptions\IdentityException;
+use IdentityPlatform\Laravel\Support\ConsumerGraph;
 use IdentityPlatform\Laravel\Support\IdentityConfig;
+use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 class BrowserSafety
 {
-    public function __construct(private IdentityConfig $config) {}
+    public function __construct(private Container $app) {}
 
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
     {
+        $config = ($this->app instanceof ConsumerGraph ? $this->app : $this->app->make(ConsumerGraph::class))->make(IdentityConfig::class);
         try {
-            if (! in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true) && $request->header('Origin') !== $this->config->appOrigin()) {
+            if (! in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true) && $request->header('Origin') !== $config->appOrigin()) {
                 throw new IdentityException('origin_refused', 403);
             }
             $cookie = preg_quote(config()->string('session.cookie'), '/');

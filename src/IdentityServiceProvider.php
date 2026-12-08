@@ -16,6 +16,7 @@ use IdentityPlatform\Laravel\Http\Middleware\DelegationBoundary;
 use IdentityPlatform\Laravel\Http\Middleware\Organization;
 use IdentityPlatform\Laravel\Http\Middleware\Permission;
 use IdentityPlatform\Laravel\Http\Middleware\RecentMfa;
+use IdentityPlatform\Laravel\Http\Middleware\RequireAuthority;
 use IdentityPlatform\Laravel\Http\Middleware\RequireSession;
 use IdentityPlatform\Laravel\Http\Middleware\Role;
 use IdentityPlatform\Laravel\Http\Middleware\SelectConsumer;
@@ -74,8 +75,14 @@ class IdentityServiceProvider extends ServiceProvider
         $this->app->singleton(ServiceTargetRegistry::class, fn (Application $app) => $app->make(ConsumerRegistry::class)->serviceTargets());
         $this->app->bind(ConsumerGraph::class, fn () => throw new IdentityException('consumer_selection_required'));
         foreach (ConsumerGraph::SERVICES as $service) {
-            if ($service === DelegationBoundary::class) {
-                $this->app->bind($service, fn (Application $app) => new DelegationBoundary($app));
+            if (in_array($service, [
+                DelegationBoundary::class,
+                BrowserSafety::class,
+                RequireSession::class,
+                RequireAuthority::class,
+                ApiCredential::class,
+            ], true)) {
+                $this->app->bind($service, fn (Application $app) => new $service($app));
 
                 continue;
             }
@@ -132,7 +139,7 @@ class IdentityServiceProvider extends ServiceProvider
                 try {
                     return app(IdentityAccess::class)->user();
                 } catch (IdentityException $error) {
-                    if ($error->errorCode === 'delegation_check_required') {
+                    if (in_array($error->errorCode, ['delegation_check_required', 'consumer_selection_required'], true)) {
                         return null;
                     }
                     throw $error;

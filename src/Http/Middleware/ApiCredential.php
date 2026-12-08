@@ -7,17 +7,20 @@ namespace IdentityPlatform\Laravel\Http\Middleware;
 use Closure;
 use IdentityPlatform\Laravel\Exceptions\IdentityException;
 use IdentityPlatform\Laravel\Services\ResourceVerifier;
+use IdentityPlatform\Laravel\Support\ConsumerGraph;
+use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Stringable;
 use Symfony\Component\HttpFoundation\Response;
 
 class ApiCredential
 {
-    public function __construct(private ResourceVerifier $verifier) {}
+    public function __construct(private Container $app) {}
 
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next, string $kind, string $organizationParameter = ''): Response
     {
+        $verifier = ($this->app instanceof ConsumerGraph ? $this->app : $this->app->make(ConsumerGraph::class))->make(ResourceVerifier::class);
         try {
             $authorization = $request->header('Authorization', '');
             if (! preg_match('/^Bearer ([^\s,]{1,8192})$/D', $authorization, $matches)) {
@@ -31,7 +34,7 @@ class ApiCredential
             if ($organizationParameter !== '' && (! is_string($organization) || $organization === '')) {
                 throw new IdentityException('organization_required', 403);
             }
-            $request->attributes->set('identity.principal', $this->verifier->verify($kind, $matches[1], $organization));
+            $request->attributes->set('identity.principal', $verifier->verify($kind, $matches[1], $organization));
             $response = $next($request);
         } catch (IdentityException $e) {
             $response = response()->json(['error' => $e->errorCode], $e->status);

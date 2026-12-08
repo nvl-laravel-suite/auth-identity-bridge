@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Apply a bounded 5-second NTP clock-skew tolerance in `AuthorizationClient` (`Contract::lifetime($data, 60, 5)` and `assurance.verified_at <= microtime(true) + 5`) and `Principal::recentMfa()`, matching `ResourceVerifier`, so small provider clock drift no longer fails `/auth/callback` with `401 invalid_authorization_response` while larger future drift still fails closed.
+- Resolve `ConsumerGraph` lazily inside `handle()` in `BrowserSafety`, `RequireSession`, `RequireAuthority`, and `ApiCredential` (and bind them lazily in `IdentityServiceProvider`), and return `null` from the `IdentityRequestGuard` callback on `consumer_selection_required`, preventing post-response `Kernel::terminateMiddleware()` crashes (`503 consumer_selection_required` / headers already sent) after `SelectConsumer` exits its scope while direct `Identity::browser()` / `IdentityAccess::user()` calls continue to fail closed.
+
 ## [7.3.0] - 2026-12-09
 
 ### Added
