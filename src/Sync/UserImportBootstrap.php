@@ -10,6 +10,8 @@ use IdentityPlatform\Laravel\Models\IdentityUserLink;
 use IdentityPlatform\Laravel\Support\ConsumerGraph;
 use IdentityPlatform\Laravel\Support\ExecutionPolicy;
 use IdentityPlatform\Laravel\Support\IdentityConfig;
+use IdentityPlatform\Laravel\Users\EloquentNativeUserMapper;
+use IdentityPlatform\Laravel\Users\NativeMappingDefinition;
 use IdentityPlatform\Laravel\Users\NativeOwner;
 use IdentityPlatform\Laravel\Users\NativeUserMapper;
 use IdentityPlatform\Laravel\Users\ProjectionOwnership;
@@ -19,15 +21,18 @@ use Throwable;
 
 class UserImportBootstrap
 {
+    private const int CHUNK_SIZE = 25;
+
     public function __construct(private ConsumerGraph $graph, private IdentityConfig $config, private UserProjectionRepository $projections, private UserSnapshotRepository $snapshots, private NativeUserMapper $mapper) {}
 
     /**
      * @param  array<array-key, mixed>  $associations
      * @return list<string>
      */
-    public function associate(UserImportResult $result, array $associations): array
+    public function associate(UserImportResult $result, array $associations, int $chunkSize = self::CHUNK_SIZE): array
     {
         app(ExecutionPolicy::class)->assertOutboundAllowed();
+        Contract::require($chunkSize >= 1 && $chunkSize <= 100, 'user_import_limit_invalid', 422);
         Contract::require($result->bindingHash === $this->config->bindingHash() && $result->issuer === $this->config->issuer()
             && $result->clientId === $this->config->clientId() && $result->applicationId === $this->config->applicationId(), 'user_import_binding_changed', 409);
         $model = $this->config->value('users.model');
@@ -46,11 +51,24 @@ class UserImportBootstrap
         }
         Contract::require(count(array_unique($ids)) === count($ids), 'user_import_association_invalid', 422);
         Contract::require($connection->transactionLevel() === 0, 'user_sync_outer_transaction_unsupported', 409);
+        $definition = null;
+        if ($this->mapper instanceof EloquentNativeUserMapper) {
+            $prototype = new $model;
+            $definition = new NativeMappingDefinition($this->config->value('users'), $prototype);
+            $definition->preflight($prototype);
+        }
         $this->snapshots->acceptInactive(array_map(fn ($mapping) => $mapping->snapshot, $result->mappings));
-        try {
-            return $connection->transaction(function () use ($result, $ids, $model): array {
-                $binding = UserSyncBinding::query()->createOrFirst(['id' => $result->bindingHash]);
-                $binding = UserSyncBinding::query()->whereKey($binding->id)->lockForUpdate()->firstOrFail();
+        $execute = function () use ($connection, $result, $ids, $model, $chunkSize): array {
+            /** @var list<string> $outcomes */
+            $outcomes = $connection->transaction(function () use ($connection, $result, $ids, $model, $chunkSize): array {
+                $now = now();
+                UserSyncBinding::query()->insertOrIgnore([[
+                    'id' => $result->bindingHash,
+                    'policy_version' => 0,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]]);
+                $binding = UserSyncBinding::query()->whereKey($result->bindingHash)->lockForUpdate()->firstOrFail();
                 Contract::require($result->policyVersion >= $binding->policy_version, 'user_sync_policy_stale', 409);
                 $binding->update(['policy_version' => $result->policyVersion]);
                 // Use the same binding -> native -> projection order as snapshot synchronization.
@@ -62,36 +80,56 @@ class UserImportBootstrap
                     Contract::require($user instanceof Authenticatable && (is_string($user->getKey()) || is_int($user->getKey())) && (string) $user->getKey() === $id, 'user_import_association_invalid', 409);
                     $users[$source] = $user;
                 }
+                $ownership = $this->graph->make(ProjectionOwnership::class);
+                /** @var list<string> $results */
                 $results = [];
-                foreach ($result->mappings as $mapping) {
-                    $snapshot = $mapping->snapshot;
-                    $user = $users[$mapping->sourceUserId];
-                    $nativeId = $ids[$mapping->sourceUserId];
-                    $ownerKey = NativeOwner::key($user);
-                    $importId = hash('sha256', $result->bindingHash."\0".$mapping->sourceUserId);
-                    $import = UserImportLink::query()->whereKey($importId)->lockForUpdate()->first();
-                    Contract::require(! $import || ($import->source_user_id === $mapping->sourceUserId && $import->issuer === $snapshot->issuer && $import->subject === $snapshot->subject && $import->owner_key === $ownerKey), 'user_import_association_conflict', 409);
-                    [$projection] = $this->projections->synchronize($snapshot->issuer, $snapshot->subject, []);
-                    $link = IdentityUserLink::query()->where('binding_hash', $result->bindingHash)->where('projection_id', $projection->id)->lockForUpdate()->first();
-                    Contract::require(! $link || ($link->user_type === $model && $link->user_id === $nativeId && $link->owner_key === $ownerKey), 'user_import_association_conflict', 409);
-                    $this->graph->make(ProjectionOwnership::class)->native($user, $projection);
-                    if (! $link) {
-                        IdentityUserLink::query()->create(['id' => hash('sha256', $result->bindingHash."\0".$projection->id), 'binding_hash' => $result->bindingHash, 'projection_id' => $projection->id,
-                            'user_type' => $model, 'user_id' => $nativeId, 'owner_key' => $ownerKey]);
-                    }
-                    if (! $import) {
-                        UserImportLink::query()->create(['id' => $importId, 'binding_hash' => $result->bindingHash, 'source_user_id' => $mapping->sourceUserId, 'issuer' => $snapshot->issuer,
-                            'subject' => $snapshot->subject, 'projection_id' => $projection->id, 'owner_key' => $ownerKey]);
-                    }
-                    $results[] = $this->snapshots->applyAssociated($snapshot);
-                    // A newly associated native record uses the accepted snapshot even if this import response is stale.
-                    if ($this->graph->make(ProjectionOwnership::class)->native($user, $projection)) {
-                        $this->mapper->synchronize($user, $this->projections->present($projection->refresh()));
-                    }
+                // Bound nested savepoints to one per chunk (max 4 for 100 rows) to avoid PostgreSQL subtransaction exhaustion.
+                foreach (array_chunk($result->mappings, $chunkSize) as $chunk) {
+                    /** @var list<string> $chunkResults */
+                    $chunkResults = $connection->transaction(function () use ($chunk, $result, $users, $ids, $model, $ownership): array {
+                        /** @var list<string> $outcomes */
+                        $outcomes = [];
+                        foreach ($chunk as $mapping) {
+                            $snapshot = $mapping->snapshot;
+                            $user = $users[$mapping->sourceUserId];
+                            $nativeId = $ids[$mapping->sourceUserId];
+                            $ownerKey = NativeOwner::key($user);
+                            $importId = hash('sha256', $result->bindingHash."\0".$mapping->sourceUserId);
+                            $import = UserImportLink::query()->whereKey($importId)->lockForUpdate()->first();
+                            Contract::require(! $import || ($import->source_user_id === $mapping->sourceUserId && $import->issuer === $snapshot->issuer && $import->subject === $snapshot->subject && $import->owner_key === $ownerKey), 'user_import_association_conflict', 409);
+                            [$projection] = $this->projections->synchronize($snapshot->issuer, $snapshot->subject, []);
+                            $link = IdentityUserLink::query()->where('binding_hash', $result->bindingHash)->where('projection_id', $projection->id)->lockForUpdate()->first();
+                            Contract::require(! $link || ($link->user_type === $model && $link->user_id === $nativeId && $link->owner_key === $ownerKey), 'user_import_association_conflict', 409);
+                            $ownership->native($user, $projection);
+                            if (! $link) {
+                                IdentityUserLink::query()->create(['id' => hash('sha256', $result->bindingHash."\0".$projection->id), 'binding_hash' => $result->bindingHash, 'projection_id' => $projection->id,
+                                    'user_type' => $model, 'user_id' => $nativeId, 'owner_key' => $ownerKey]);
+                            }
+                            if (! $import) {
+                                UserImportLink::query()->create(['id' => $importId, 'binding_hash' => $result->bindingHash, 'source_user_id' => $mapping->sourceUserId, 'issuer' => $snapshot->issuer,
+                                    'subject' => $snapshot->subject, 'projection_id' => $projection->id, 'owner_key' => $ownerKey]);
+                            }
+                            $outcomes[] = $this->snapshots->applyAssociated($snapshot);
+                            // A newly associated native record uses the accepted snapshot even if this import response is stale.
+                            if ($ownership->native($user, $projection)) {
+                                $this->mapper->synchronize($user, $this->projections->present($projection->refresh()));
+                            }
+                        }
+
+                        return $outcomes;
+                    });
+                    array_push($results, ...$chunkResults);
                 }
 
                 return $results;
             });
+
+            return $outcomes;
+        };
+        try {
+            return $this->mapper instanceof EloquentNativeUserMapper
+                ? $this->mapper->withPreflightedDefinition($definition, $execute)
+                : $execute();
         } catch (UniqueConstraintViolationException) {
             $this->snapshots->recordProjectionFailure(array_map(fn ($mapping) => $mapping->snapshot, $result->mappings));
             throw new IdentityException('user_import_association_conflict', 409);

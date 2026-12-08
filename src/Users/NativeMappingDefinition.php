@@ -84,11 +84,13 @@ final readonly class NativeMappingDefinition
      * @param  array<array-key, mixed>  $facts
      * @return array<string, mixed>
      */
-    public function values(array $facts, Model $model): array
+    public function values(array $facts, Model $model, bool $skipPreflight = false): array
     {
         $values = [];
         $casts = [];
-        $this->preflight($model);
+        if (! $skipPreflight) {
+            $this->preflight($model);
+        }
         foreach ($this->fields as $source => $field) {
             if (! array_key_exists($source, $facts)) {
                 continue;
@@ -107,8 +109,12 @@ final readonly class NativeMappingDefinition
         return $values;
     }
 
-    /** Read-only host schema validation for import/worker startup; never changes native tables. */
-    public function preflight(Model $model): void
+    /**
+     * Read-only host schema validation for import/worker startup; never changes native tables.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function preflight(Model $model): array
     {
         $schema = $model->getConnection()->getSchemaBuilder();
         $columns = array_column($schema->getColumns($model->getTable()), null, 'name');
@@ -120,5 +126,7 @@ final readonly class NativeMappingDefinition
             $column = $field['column'];
             Contract::require(isset($columns[$column]) && ($columns[$column]['generation'] ?? null) === null && ! in_array($column, $foreign, true), 'identity_user_mapping_invalid', 503);
         }
+
+        return $columns;
     }
 }

@@ -18,6 +18,11 @@ it('activates the original bound consumer only after explicit bridge opt-in', fu
 });
 
 it('warns about stored ownership pinned to a binding no configured consumer has and fails only under strict', function (): void {
+    $uuid = '01955c6e-9f40-7b31-9a10-111111111111';
+    $this->configure([
+        'identity.consumers.one.application_id' => $uuid,
+        'identity.service_targets.reports.application_id' => $uuid,
+    ]);
     $current = app(ConsumerRegistry::class)->get('one')->bindingHash();
     IdentityProjectionOwner::query()->create(['id' => hash('sha256', 'current'), 'kind' => 'common', 'writer_binding' => $current, 'epoch' => 1, 'identity_key' => 'current', 'group_name' => null]);
 
@@ -30,6 +35,16 @@ it('warns about stored ownership pinned to a binding no configured consumer has 
 
     $this->artisan('nvl:auth-identity-bridge:doctor', ['--format' => 'json'])->expectsOutput($stale)->assertSuccessful();
     $this->artisan('nvl:auth-identity-bridge:doctor', ['--format' => 'json', '--strict' => true])->expectsOutput($stale)->assertFailed();
+});
+
+it('warns when a configured application_id is not a UUID and fails under strict', function (): void {
+    $this->configure([
+        'identity.consumers.one.application_id' => 'cp-slug-instead-of-uuid',
+    ]);
+    $warning = '{"enabled":true,"valid":true,"code":"configured","consumers":1,"passthrough_origins":0,"passthrough_paths":0,"warnings":["application_id_not_uuid"]}';
+
+    $this->artisan('nvl:auth-identity-bridge:doctor', ['--format' => 'json'])->expectsOutput($warning)->assertSuccessful();
+    $this->artisan('nvl:auth-identity-bridge:doctor', ['--format' => 'json', '--strict' => true])->expectsOutput($warning)->assertFailed();
 });
 
 it('names the default-connection requirement when identity.connection differs', function (): void {

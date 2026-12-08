@@ -24,3 +24,9 @@ Requests to the Identity provider no longer inherit `Http::globalOptions()`, `Ht
 
 Delegated-action command digests now keep float zero fractions (`1.0` no longer hashes like `1`). A retry that spans the upgrade with the same idempotency key and a command containing an integral float is reported as `delegation_idempotency_conflict`; let such in-flight actions finish before deploying or retry them with a new key. `UserSynchronizer::sync()` now rejects subjects longer than 128 bytes with `userinfo_invalid`, the bound the OIDC exchange and synchronization tables already enforce.
 
+## 7.3.0 notes
+
+- **Doctor `application_id` UUID check**: `nvl:auth-identity-bridge:doctor` now emits an `application_id_not_uuid` warning (failing under `--strict`) when any consumer or service target configures a non-UUID `application_id`.
+- **Published bridge config env toggles**: `config/nvl-auth-identity-bridge.php` now reads `NVL_AUTH_IDENTITY_BRIDGE_ENABLED` (default `false`) and `NVL_AUTH_IDENTITY_BRIDGE_MIGRATIONS_ENABLED` (default `true`). Existing published configs continue working; republish or add `env()` calls if you toggle per environment.
+- **Single-choice contexts and Inertia logout**: Opt into skipping `/auth/contexts` when only one context is available with `routes.auto_select_single_context => true` (`IDENTITY_AUTO_SELECT_SINGLE_CONTEXT`), bind `Auth\ContextsViewRenderer` for custom Inertia/SPA context views, and use `Identity::browser()->logoutResponse($request)` in Inertia logout actions instead of `Auth::logout()`.
+

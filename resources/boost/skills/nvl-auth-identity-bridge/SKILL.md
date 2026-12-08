@@ -18,8 +18,8 @@ Use [installation](references/installation.md) for publication and migration own
 | Work | Read in the installed package | Existing owner |
 | --- | --- | --- |
 | Installation, named consumers, native mapping | `README.md`, `config/identity.php` | `Providers\AuthIdentityBridgeServiceProvider`, `Support\ConsumerRegistry`, `Users\NativeUserMapper` |
-| Login, selection, return paths, logout, Blade/JSON/Inertia/Livewire | `HEADLESS-LIFECYCLE.md` | `Auth\BrowserLifecycle`, `Auth\PostContextDestinationResolver`, `Auth\BrowserDestination` |
-| Self profile, directory, access, roles, invitations, MFA | `docs/profile-and-user-bootstrap.md`, `docs/reusable-integration-contracts.md`, `Consumer\ConsumerClient` source | `Consumer\ConsumerClient::call` allowlisted operations |
+| Login, selection, return paths, logout, Blade/JSON/Inertia/Livewire | `HEADLESS-LIFECYCLE.md` | `Auth\BrowserLifecycle`, `Auth\ContextsViewRenderer`, `Auth\PostContextDestinationResolver`, `Auth\BrowserDestination` |
+| Self profile, directory, access, roles, invitations, MFA | `CONSUMER-MANAGEMENT.md`, `docs/profile-and-user-bootstrap.md`, `docs/reusable-integration-contracts.md`, `Consumer\ConsumerClient` source | `Consumer\ConsumerClient::call`, `Consumer\ConsumerClient::readInvitation`, `Consumer\InvitationRecord` |
 | Governed target profile/metadata writes and recovery | `CONSUMER-MANAGEMENT.md` | `Consumer\ManagedOperations`, `Consumer\CommandJournal` |
 | Native synchronization and callbacks | `docs/user-synchronization.md` | `Sync\UserSyncManager`, `Sync\UserSnapshotRepository` |
 | Import existing native users | `IMPORTING.md` | `Sync\UserImportSourceRegistry`, `Sync\ImportRunner` |

@@ -16,16 +16,46 @@ use Illuminate\Database\Eloquent\Model;
 
 class EloquentNativeUserMapper implements NativeUserMapper
 {
+    private ?NativeMappingDefinition $preflightedDefinition = null;
+
     public function __construct(private IdentityConfig $config) {}
+
+    /**
+     * Reuse a preflighted mapping definition across a batch (for example UserImportBootstrap)
+     * without bypassing subclass overrides of synchronize().
+     *
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public function withPreflightedDefinition(NativeMappingDefinition $definition, callable $callback): mixed
+    {
+        $previous = $this->preflightedDefinition;
+        $this->preflightedDefinition = $definition;
+        try {
+            return $callback();
+        } finally {
+            $this->preflightedDefinition = $previous;
+        }
+    }
 
     public function synchronize(Authenticatable $user, IdentityUser $projection): void
     {
         Contract::require($user instanceof Model && $user->getConnection()->getName() === $projection->getConnection()->getName(), 'identity_user_connection_mismatch', 503);
-        $standalone = $user->getConnection()->transactionLevel() === 0;
-        $user->getConnection()->transaction(function () use ($user, $projection, $standalone): void {
+        $connection = $user->getConnection();
+        $standalone = $connection->transactionLevel() === 0;
+        $work = function () use ($user, $projection, $standalone): void {
             if ($standalone) {
-                $binding = UserSyncBinding::query()->createOrFirst(['id' => $this->config->bindingHash()]);
-                UserSyncBinding::query()->whereKey($binding->id)->lockForUpdate()->firstOrFail();
+                $bindingId = $this->config->bindingHash();
+                $now = now();
+                UserSyncBinding::query()->insertOrIgnore([[
+                    'id' => $bindingId,
+                    'policy_version' => 0,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]]);
+                UserSyncBinding::query()->whereKey($bindingId)->lockForUpdate()->firstOrFail();
             }
             $native = $user->newQuery()->whereKey($user->getKey())->lockForUpdate()->first();
             Contract::require($native !== null, 'identity_user_conflict', 409);
@@ -39,13 +69,19 @@ class EloquentNativeUserMapper implements NativeUserMapper
                 $native->save();
             }
             $user->setRawAttributes($native->getAttributes(), true);
-        });
+        };
+
+        if ($standalone) {
+            $connection->transaction($work);
+        } else {
+            $work();
+        }
     }
 
     /**
      * @return array<string, mixed>
      */
-    public function attributes(Model $user, IdentityUser $projection): array
+    public function attributes(Model $user, IdentityUser $projection, ?NativeMappingDefinition $definition = null, bool $skipPreflight = false): array
     {
         $state = UserSyncState::query()->where('binding_hash', $this->config->bindingHash())->where('projection_id', $projection->id)->first();
         $profile = $state?->version > 0 ? $state->profile : $state?->jit_profile;
@@ -53,7 +89,11 @@ class EloquentNativeUserMapper implements NativeUserMapper
         $policy = $this->config->value('users.lifecycle_policy', RetainedNativeLifecycle::class);
         Contract::require($policy !== null, 'identity_user_mapping_invalid', 503);
         (new $policy)->assertMappable($user, $state->state ?? 'active');
-        $definition = new NativeMappingDefinition($this->config->value('users'), $user);
+        if ($definition === null && $this->preflightedDefinition !== null) {
+            $definition = $this->preflightedDefinition;
+            $skipPreflight = true;
+        }
+        $definition ??= new NativeMappingDefinition($this->config->value('users'), $user);
         $facts = $profile ?? [];
         if (array_key_exists('email_verified', $facts)) {
             $facts['emailVerified'] = $facts['email_verified'];
@@ -72,6 +112,6 @@ class EloquentNativeUserMapper implements NativeUserMapper
             $facts += ['adminNotes' => null, 'tags' => [], 'lastLoginAt' => null];
         }
 
-        return $definition->values($facts, $user);
+        return $definition->values($facts, $user, $skipPreflight);
     }
 }

@@ -73,6 +73,43 @@ Every token/reject/revoke/request path checks the outer `ExecutionPolicy` before
 
 Using `token()` for manual attachment transfers destination/header/cookie/redirect/timeout/response and replay responsibilities to the host. Never serialize tokens into browser props, job payloads, public JSON or logs. The inbound `ResourceVerifier` remains a separate credential/authority plane.
 
+## 4-service M2M and `nvl/mail-notification-bridge` wiring recipe
+
+In a multi-service Laravel stack (for example `cp` and `mss` calling `notifications` and `cp`), configure each outbound caller with named `service_targets` and each receiving API with a stateless `resource` consumer plane:
+
+1. **Outbound caller (`cp` / `mss`)** — configure `identity.service_targets.notifications` (and `cp` on `mss`) with a dedicated worker `client_id`/`client_secret`, target `application_id` UUID, fixed HTTPS `base_url`, and allowlisted `scopes`:
+
+```php
+use IdentityPlatform\Laravel\Services\ServiceTokenManager;
+use Nvl\MailNotificationBridge\Http\MailNotificationsClient;
+
+// Direct guarded HTTP call via ServiceTargetHttp:
+$target = app(ServiceTokenManager::class)->target('notifications');
+$response = $target->request('v1/messages', [
+    'method' => 'POST',
+    'scopes' => ['mail.send'],
+    'headers' => ['Content-Type' => 'application/json', 'Idempotency-Key' => $idempotencyKey],
+    'body' => json_encode($payload, JSON_THROW_ON_ERROR),
+]);
+
+// Or pass the cached scoped bearer token into nvl/mail-notification-bridge:
+$mailClient = new MailNotificationsClient(
+    baseUrl: config('identity.service_targets.notifications.base_url'),
+    token: $target->token(['mail.send']),
+);
+```
+
+2. **Inbound receiver (`notifications` / `cp`)** — protect stateless routes with `identity.credential:service_token` (`ApiCredential` + `ResourceVerifier`) and `identity.permission:<scope>`, setting explicit route defaults and keeping routes outside the `web` middleware group:
+
+```php
+Route::post('/api/v1/messages', SendMessageController::class)
+    ->middleware(['identity.credential:service_token', 'identity.permission:mail.send'])
+    ->defaults('identity_consumer', 'notifications')
+    ->defaults('identity_stateless', true);
+```
+
+Inside the controller, `$request->attributes->get('identity.principal')` provides the verified `Authorization\Principal` (including `$principal->subject()`, `$principal->permissions()`, and `$principal->decision['service_client_id']`). Missing or invalid tokens fail closed with HTTP 401; tokens lacking the required scope fail with HTTP 403. See `tests/Services/ServiceToServiceWiringTest.php` for the end-to-end test pattern.
+
 ## Qualification boundary
 
 The isolated Services tests exercise real token-manager/cache code with fake external HTTP. They cover independently bound targets, credential/issuer/scope isolation, encrypted corruption/swaps, generation-safe delayed eviction, index-first publication failures and recovery, expiry, fixed destinations and header/body/response bounds, outages, cross-graph delegated refusal and three concurrent PHP processes using Laravel's file cache. They do not qualify a production Redis/database adapter, genuine HTTPS downstream interoperability or independent resource verification. Those remain coordinated integration/production checks.

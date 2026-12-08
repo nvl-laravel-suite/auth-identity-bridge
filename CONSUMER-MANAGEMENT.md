@@ -39,6 +39,26 @@ A committed result includes `context: current|changed` and `refresh: refreshed|p
 
 The legacy `call()` API retains existing operation outputs and step-up purposes. For the new managed read names it returns validated read data as PHP arrays; for new managed update names it returns the structured command outcome array. PHP arrays alone cannot retain empty/numeric-key JSON object kinds. Prefer returning the typed read DTO through `json_encode` or the host JSON adapter: its serializer restores `data.fields` and non-null `socialLinks` as objects while preserving `tags` and `writableFields` as lists, including empty lists. Direct `$result->data` access and legacy `call()` remain PHP-array interfaces. Raw `operations.status` still supports legacy operations; a managed status additionally requires the matching retained original reference. The typed `operationStatus` helper always checks that reference and preserves commit truth.
 
+## Single invitation lookup (`readInvitation`)
+
+To look up a single invitation by ID in O(1) time without paginating `invitations.list`, call `ConsumerClient::readInvitation()` (backed by `POST /api/consumer/v1/app/invitations/read`):
+
+```php
+use IdentityPlatform\Laravel\Consumer\ConsumerClient;
+use IdentityPlatform\Laravel\Consumer\InvitationRecord;
+use IdentityPlatform\Laravel\Facades\Identity;
+
+$client = Identity::consumer('default', $request)->make(ConsumerClient::class);
+$invitation = $client->readInvitation($invitationId, $request); // InvitationRecord
+
+// Once accepted, $invitation->acceptedSubjectId holds the accepted Identity subject ID:
+if ($invitation->status === 'accepted' && $invitation->acceptedSubjectId !== null) {
+    // Link domain record to $invitation->acceptedSubjectId
+}
+```
+
+`InvitationRecord` is an immutable, `JsonSerializable` DTO containing `id`, `applicationId`, `organizationId`, `roleId`, `email`, `status`, `version`, `expiresAt`, `acceptedAt`, `revokedAt`, `createdAt`, `updatedAt`, and `?string $acceptedSubjectId` (validated as `null` unless `status === 'accepted'`). When called inside an active browser request, the `$request` parameter may be omitted and resolves from the current container request.
+
 ## Durable recovery and versioned synchronization
 
 The additive package migration `2026_11_01_000100_create_identity_consumer_commands.php` creates only `identity_consumer_commands` on the configured consumer connection. It does not alter native user schemas or provider tables. Install it through the host's normal reviewed package migration process. An unapplied/missing journal prevents managed writes from being sent.

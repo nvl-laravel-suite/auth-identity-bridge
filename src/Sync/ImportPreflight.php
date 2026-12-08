@@ -52,7 +52,7 @@ final class ImportPreflight
         $class = $this->config->value('users.model');
         Contract::require($class !== null, 'user_import_association_invalid', 422);
         $definition = new NativeMappingDefinition($this->config->value('users'), new $class);
-        $definition->preflight(new $class);
+        $columns = $definition->preflight(new $class);
         $references = [];
         $physicalKeys = [];
         foreach ($entries as $index => $entry) {
@@ -99,9 +99,8 @@ final class ImportPreflight
             $facts = $input + ['picture' => null, 'adminNotes' => null, 'tags' => []];
             $facts['state'] = ($input['active'] ?? true) ? 'active' : 'suspended';
             $facts['email_verified_at'] = $input['emailVerified'] ? now() : null;
-            $values = $definition->values($facts, $native);
+            $values = $definition->values($facts, $native, skipPreflight: true);
             $native->forceFill($values);
-            $columns = array_column($native->getConnection()->getSchemaBuilder()->getColumns($native->getTable()), null, 'name');
             foreach ($values as $column => $value) {
                 Contract::require($columns[$column]['nullable'] || ($native->getAttributes()[$column] ?? null) !== null, 'user_import_native_required', 422);
             }

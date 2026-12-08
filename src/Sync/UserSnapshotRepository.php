@@ -163,8 +163,15 @@ class UserSnapshotRepository
 
     private function binding(int $policy, bool $strict = false): ?UserSyncBinding
     {
-        $binding = UserSyncBinding::query()->createOrFirst(['id' => $this->config->bindingHash()]);
-        $binding = UserSyncBinding::query()->whereKey($binding->id)->lockForUpdate()->firstOrFail();
+        $bindingId = $this->config->bindingHash();
+        $now = now();
+        UserSyncBinding::query()->insertOrIgnore([[
+            'id' => $bindingId,
+            'policy_version' => 0,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]]);
+        $binding = UserSyncBinding::query()->whereKey($bindingId)->lockForUpdate()->firstOrFail();
         if ($policy < $binding->policy_version) {
             if ($strict) {
                 throw new IdentityException('user_sync_policy_stale', 409);
@@ -194,8 +201,23 @@ class UserSnapshotRepository
      */
     private function accept(UserSnapshot $snapshot, IdentityUser $projection): array
     {
-        UserSyncState::query()->createOrFirst(['id' => $this->stateId($snapshot)], ['binding_hash' => $snapshot->bindingHash, 'issuer' => $snapshot->issuer, 'subject' => $snapshot->subject, 'projection_id' => $projection->id]);
-        $state = UserSyncState::query()->whereKey($this->stateId($snapshot))->lockForUpdate()->firstOrFail();
+        $stateId = $this->stateId($snapshot);
+        $now = now();
+        UserSyncState::query()->insertOrIgnore([[
+            'id' => $stateId,
+            'binding_hash' => $snapshot->bindingHash,
+            'issuer' => $snapshot->issuer,
+            'subject' => $snapshot->subject,
+            'projection_id' => $projection->id,
+            'version' => 0,
+            'policy_version' => 0,
+            'state' => 'active',
+            'native_version' => 0,
+            'native_status' => 'pending',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]]);
+        $state = UserSyncState::query()->whereKey($stateId)->lockForUpdate()->firstOrFail();
         if ($snapshot->version < $state->version) {
             return [$state, 'stale'];
         }

@@ -29,16 +29,28 @@ class ConsumerClient
         'access.read' => 'app/access/read', 'access.save' => 'app/access/save',
         'roles.options.query' => 'app/roles/options', 'permissions.options.query' => 'app/permissions/options',
         'roles.query' => 'app/roles/read', 'roles.save' => 'app/roles/save',
-        'invitations.query' => 'app/invitations/query', 'invitations.create' => 'app/invitations/create',
+        'invitations.query' => 'app/invitations/query', 'invitations.read' => 'app/invitations/read', 'invitations.create' => 'app/invitations/create',
         'invitations.revoke' => 'app/invitations/revoke', 'invitations.resend' => 'app/invitations/resend',
         'operations.status' => 'operations/status', 'step-up.start' => 'step-up/start', 'step-up.redeem' => 'step-up/redeem',
         'delegation.options' => 'delegations/options', 'delegation.start' => 'delegations/start', 'delegation.redeem' => 'delegations/redeem',
         'delegation.check' => 'delegations/check', 'delegation.admit' => 'delegations/authorize-operation', 'delegation.stop' => 'delegations/stop',
     ];
 
-    private const READS = ['users.profile.read', 'users.metadata.read', 'profile.read', 'directory.query', 'directory.read', 'access.read', 'roles.query', 'roles.options.query', 'permissions.options.query', 'invitations.query', 'operations.status', 'delegation.options', 'delegation.check'];
+    private const READS = ['users.profile.read', 'users.metadata.read', 'profile.read', 'directory.query', 'directory.read', 'access.read', 'roles.query', 'roles.options.query', 'permissions.options.query', 'invitations.query', 'invitations.read', 'operations.status', 'delegation.options', 'delegation.check'];
 
     public function __construct(private SessionManager $sessions, private SessionRepository $rows, private IdentityVault $vault, private IdentityConfig $config, private IdentityHttp $http, private OverlayRepository $overlays, private CommandJournal $commands) {}
+
+    /**
+     * Fetch one invitation directly by ID via POST /api/consumer/v1/app/invitations/read.
+     */
+    public function readInvitation(string $id, ?Request $request = null): InvitationRecord
+    {
+        Contract::require(Contract::identifier($id), 'validation_failed', 400);
+
+        return InvitationRecord::fromArray(
+            $this->call($request ?? app('request'), 'invitations.read', ['invitationId' => $id]),
+        );
+    }
 
     /**
      * @param  array<array-key, mixed>  $input

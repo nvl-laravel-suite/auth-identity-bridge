@@ -125,6 +125,60 @@ No Spatie dependency or adapter is required. Keep the Identity-owned ability pre
 
 Do not mirror central roles or permissions into Spatie authority tables, assign a local admin role from a profile or grant access from a stale local permission cache. Existing Spatie/global Gate callbacks continue handling unrelated local ability families; they cannot short-circuit the required central and resource checks for registered families.
 
+### Coarse role sync hook for existing Spatie apps
+
+If an existing application still uses Spatie role checks for local UI/workflow routing alongside central Identity Platform decisions, keep the synchronization scoped strictly to a **managed subset** of coarse Identity roles (`admin`, `ops`, `support`, `viewer`) on `ContextSelected` (and optionally `AuthenticatedSessionEstablished`), leaving all other app-local roles and direct permissions untouched:
+
+```php
+use IdentityPlatform\Laravel\Authorization\IdentityAccess;
+use IdentityPlatform\Laravel\Events\AuthenticatedSessionEstablished;
+use IdentityPlatform\Laravel\Events\ContextSelected;
+use IdentityPlatform\Laravel\Facades\Identity;
+use Illuminate\Support\Facades\Auth;
+
+final class SyncCoarseIdentityRoleToSpatie
+{
+    /** @var array<string, string> Central role key => local Spatie role name */
+    private const array MANAGED_ROLES = [
+        'admin' => 'ip:admin',
+        'ops' => 'ip:ops',
+        'support' => 'ip:support',
+        'viewer' => 'ip:viewer',
+    ];
+
+    public function handle(ContextSelected|AuthenticatedSessionEstablished $event): void
+    {
+        $user = Auth::user();
+        if ($user === null) {
+            return;
+        }
+
+        // Never mutate local roles during delegated/impersonated sessions.
+        $state = Identity::browser()->state();
+        if ($state->delegation->status !== 'none') {
+            return;
+        }
+
+        $selectedRole = app(IdentityAccess::class)->selectedRole(fresh: true);
+        $mappedRole = $selectedRole !== null ? (self::MANAGED_ROLES[$selectedRole] ?? null) : null;
+
+        // Preserve every app-local role outside MANAGED_ROLES and never touch direct permissions.
+        $preservedRoles = $user->getRoleNames()
+            ->reject(static fn (string $role): bool => in_array($role, self::MANAGED_ROLES, true))
+            ->values()
+            ->all();
+
+        $nextRoles = $mappedRole !== null
+            ? array_values(array_unique([...$preservedRoles, $mappedRole]))
+            : $preservedRoles;
+
+        $user->syncRoles($nextRoles);
+    }
+}
+```
+
+Keep direct permissions untouched (`syncRoles()` only updates role assignments, never `syncPermissions()`), and never treat the mirrored Spatie role as central authority for registered Identity ability families or write runners. See `tests/Authorization/RoleSyncListenerRecipeTest.php` for a runnable verification example.
+
 ## Verification boundary
 
 `tests/Authorization/NamedAbilityTest.php` exercises the installed Laravel 13 Gate, native `User::can`, Blade `@can`, authorize/Response behavior, earlier/later global admin callbacks, owned unknown names, foreign/background refusals, selected-role changes, malformed/expired/revoked decisions, delegated actor/subject presentation and an ordinary transaction rollback after a context change. Existing `OrdinaryActionRunnerTest` covers source, selection, generation and deadline changes around resource locks.

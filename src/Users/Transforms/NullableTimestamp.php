@@ -25,6 +25,9 @@ final class NullableTimestamp implements NativeValueTransform
         if ($value === null) {
             return null;
         }
+        if ($value instanceof \DateTimeInterface) {
+            return \DateTimeImmutable::createFromInterface($value);
+        }
         Contract::require(is_string($value) && Contract::date($value) !== null, 'native_transform_invalid', 503);
 
         return new \DateTimeImmutable($value);

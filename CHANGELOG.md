@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+### Added
+
+- Add `ConsumerClient::readInvitation(string $id, ?Request $request = null): InvitationRecord` and `Consumer\InvitationRecord` (with `?string $acceptedSubjectId`) consuming `POST /api/consumer/v1/app/invitations/read` for O(1) invitation lookups.
+- Add `BrowserLifecycle::logoutResponse(Request $request, bool $central = false, ?string $redirectTo = null)` and `BrowserLifecycle::navigationResponse()` returning HTTP `409` with `X-Inertia-Location` when `X-Inertia` is present, JSON `{redirect}` for JSON callers, and standard redirects otherwise; wire `BrowserController` logout/selection/auto-continue routes through the same helper.
+- Add opt-in `routes.auto_select_single_context` (`IDENTITY_AUTO_SELECT_SINGLE_CONTEXT`, default `false`), `BrowserLifecycle::selectSingleContext()`, and the `Auth\ContextsViewRenderer` interface for custom Inertia/SPA `/auth/contexts` rendering.
+- Emit structured, non-secret `oidc_token_invalid` warning logs (consumer, operation, and failure reason without tokens, secrets, or claim values) in `OidcClient`, and warn with `application_id_not_uuid` in `nvl:auth-identity-bridge:doctor` (failing under `--strict`) when any consumer or service target configures a non-UUID `application_id`.
+- Document and test end-to-end 4-service M2M `ServiceTokenManager` / `ServiceTargetHttp` + `nvl/mail-notification-bridge` + `ApiCredential` wiring (`SERVICE-TARGETS.md`) and a coarse-role-to-Spatie sync listener recipe on `ContextSelected` / `AuthenticatedSessionEstablished` (`AUTHORIZATION.md`).
+
+### Fixed
+
+- Allow spaces in absolute filesystem paths for `http.ca_bundle` and `session.files` (for example macOS `Application Support` paths) while continuing to reject relative paths, traversal segments, schemes, and control characters.
+- Accept `DateTimeInterface` values (such as Laravel Carbon instances) in `Users\Transforms\NullableTimestamp`, returning `DateTimeImmutable`.
+- Read `NVL_AUTH_IDENTITY_BRIDGE_ENABLED` and `NVL_AUTH_IDENTITY_BRIDGE_MIGRATIONS_ENABLED` via `env()` in the published `nvl-auth-identity-bridge.php` config stub.
+- Cache `NativeMappingDefinition::preflight()` once per import page/batch and replace per-row `createOrFirst()` nested savepoints with bounded chunk savepoints (`CHUNK_SIZE = 25`) plus `insertOrIgnore()` + row locking in `UserImportBootstrap`, `ProjectionOwnership`, and `UserSnapshotRepository`.
+
 ## [7.2.0] - 2026-12-07
 
 ### Fixed

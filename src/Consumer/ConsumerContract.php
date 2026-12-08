@@ -100,6 +100,12 @@ final class ConsumerContract
                 self::page($data, $input, fn (array $invitation) => self::invitation($invitation, $row, $config));
 
                 return;
+            case 'invitations.read':
+                self::check(Contract::identifier($input['invitationId'] ?? null));
+                self::invitation($data, $row, $config);
+                self::check($data['id'] === $input['invitationId']);
+
+                return;
             case 'invitations.create':
             case 'invitations.revoke':
             case 'invitations.resend':
@@ -251,11 +257,17 @@ final class ConsumerContract
      */
     private static function invitation(array $data, IdentitySession $row, IdentityConfig $config, bool $historical = false): void
     {
-        self::keys($data, ['id', 'email', 'applicationId', 'applicationName', 'organizationId', 'organizationName', 'membershipRole', 'roles', 'metadata', 'version', 'status', 'createdAt', 'expiresAt']);
+        $baseKeys = ['id', 'email', 'applicationId', 'applicationName', 'organizationId', 'organizationName', 'membershipRole', 'roles', 'metadata', 'version', 'status', 'createdAt', 'expiresAt'];
+        $expectedKeys = array_key_exists('acceptedSubjectId', $data) ? [...$baseKeys, 'acceptedSubjectId'] : $baseKeys;
+        self::keys($data, $expectedKeys);
         self::check(Contract::identifier($data['id']) && self::email($data['email']) && $data['applicationId'] === $config->applicationId() && $data['organizationId'] === ($row->selection['organizationId'] ?? null)
             && ($data['applicationName'] === null || self::text($data['applicationName'])) && ($data['organizationName'] === null || self::text($data['organizationName']))
             && ($data['organizationId'] === null ? $data['membershipRole'] === null : in_array($data['membershipRole'], ['owner', 'admin', 'member'], true))
             && Contract::positive($data['version']) && in_array($data['status'], ['pending', 'accepted', 'revoked', 'expired'], true));
+        if (array_key_exists('acceptedSubjectId', $data)) {
+            self::check(Contract::nullableIdentifier($data['acceptedSubjectId']));
+            self::check($data['acceptedSubjectId'] === null || $data['status'] === 'accepted');
+        }
         $created = Contract::date($data['createdAt']);
         $expires = Contract::date($data['expiresAt']);
         $now = microtime(true);

@@ -21,6 +21,7 @@ use GuzzleHttp\Psr7\HttpFactory;
 use IdentityPlatform\Laravel\Exceptions\IdentityException;
 use IdentityPlatform\Laravel\Support\IdentityConfig;
 use IdentityPlatform\Laravel\Support\IdentityHttp;
+use Illuminate\Support\Facades\Log;
 use Psr\Http\Client\ClientInterface;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -150,6 +151,7 @@ final class OidcClient
             $set = $this->authorizationService()->grant($this->client(), $params);
             $idToken = $set->getIdToken();
             if (! $this->nonempty($idToken)) {
+                $this->logTokenInvalid('exchange', 'missing_id_token');
                 throw new IdentityException('oidc_token_invalid', 401);
             }
             $claims = (new IdTokenVerifierBuilder)->build($this->client())
@@ -160,12 +162,13 @@ final class OidcClient
                 ->verify($idToken);
             // The library's nonce checker validates a present claim; this makes it mandatory.
             if (($claims['nonce'] ?? null) !== $intent['nonce']) {
+                $this->logTokenInvalid('exchange', 'nonce_mismatch');
                 throw new IdentityException('oidc_token_invalid', 401);
             }
-            $this->validateClaims($claims);
+            $this->validateClaims($claims, 'exchange');
 
-            return $this->bundle($set, $claims, $intent['resource'], $grantStarted, $claims['exp']);
-        });
+            return $this->bundle($set, $claims, $intent['resource'], $grantStarted, $claims['exp'], 'exchange');
+        }, 'exchange');
     }
 
     /**
@@ -188,19 +191,20 @@ final class OidcClient
             $set = $this->authorizationService()->refresh($this->client(), $tokens['refresh_token'], $params);
             $newIdToken = $set->getIdToken() !== null;
             $claims = $set->getIdToken() !== null ? $set->claims() : $tokens['claims'];
-            $this->validateClaims($claims);
+            $this->validateClaims($claims, 'refresh');
             if ($claims['sub'] !== $tokens['subject'] || $claims['sid'] !== $tokens['sid']
                 || (isset($claims['nonce']) && $claims['nonce'] !== ($tokens['claims']['nonce'] ?? null))) {
+                $this->logTokenInvalid('refresh', 'refresh_claim_mismatch');
                 throw new IdentityException('oidc_token_invalid', 401);
             }
             if ($set->getIdToken() === null) {
                 $set = $set->withIdToken($tokens['id_token']);
             }
-            $result = $this->bundle($set, $claims, $tokens['resource'], $grantStarted, $newIdToken ? $claims['exp'] : null);
+            $result = $this->bundle($set, $claims, $tokens['resource'], $grantStarted, $newIdToken ? $claims['exp'] : null, 'refresh');
             $result['refresh_token'] = $result['refresh_token'] ?? $tokens['refresh_token'];
 
             return $result;
-        });
+        }, 'refresh');
     }
 
     /** @return array<string, mixed> */
@@ -208,6 +212,7 @@ final class OidcClient
     {
         return $this->guard(function () use ($accessToken, $expectedSubject): array {
             if (! $this->nonempty($accessToken) || ! $this->nonempty($expectedSubject, 128)) {
+                $this->logTokenInvalid('userInfo', 'userinfo_input_invalid');
                 throw new IdentityException('oidc_token_invalid', 401);
             }
             $builder = new UserInfoServiceBuilder;
@@ -223,7 +228,7 @@ final class OidcClient
             }
 
             return $user;
-        });
+        }, 'userInfo');
     }
 
     /** Uses OP confirmation rather than putting an ID token in a rendered URL. */
@@ -286,7 +291,7 @@ final class OidcClient
      * @param  IdClaims  $claims
      * @return TokenBundle
      */
-    private function bundle(TokenSetInterface $set, array $claims, bool $resource, int $grantStarted, ?int $idTokenExpiresAt): array
+    private function bundle(TokenSetInterface $set, array $claims, bool $resource, int $grantStarted, ?int $idTokenExpiresAt, string $operation): array
     {
         $attributes = $set->getAttributes();
         $idToken = $set->getIdToken();
@@ -294,6 +299,7 @@ final class OidcClient
             || ! is_int($attributes['expires_in'] ?? null) || $attributes['expires_in'] <= 0 || $attributes['expires_in'] > 300
             || ! is_string($attributes['token_type'] ?? null) || strcasecmp($attributes['token_type'], 'Bearer') !== 0
             || (isset($attributes['refresh_token']) && ! $this->nonempty($attributes['refresh_token']))) {
+            $this->logTokenInvalid($operation, 'token_bundle_invalid');
             throw new IdentityException('oidc_token_invalid', 401);
         }
         $expiresAt = min($grantStarted + $attributes['expires_in'], $idTokenExpiresAt ?? PHP_INT_MAX);
@@ -320,12 +326,30 @@ final class OidcClient
      *
      * @phpstan-assert IdClaims $claims
      */
-    private function validateClaims(array $claims): void
+    private function validateClaims(array $claims, string $operation): void
     {
-        if (! is_int($claims['exp'] ?? null) || ! $this->nonempty($claims['sub'] ?? null, 128) || ! $this->nonempty($claims['sid'] ?? null, 128)
-            || (array_key_exists('urn:identity-platform:application', $claims) && $claims['urn:identity-platform:application'] !== $this->config->applicationId())
-            || (array_key_exists('azp', $claims) && $claims['azp'] !== $this->config->clientId())
-            || (is_array($claims['aud'] ?? null) && count($claims['aud']) > 1 && ($claims['azp'] ?? null) !== $this->config->clientId())) {
+        if (! is_int($claims['exp'] ?? null)) {
+            $this->logTokenInvalid($operation, 'invalid_exp');
+            throw new IdentityException('oidc_token_invalid', 401);
+        }
+        if (! $this->nonempty($claims['sub'] ?? null, 128)) {
+            $this->logTokenInvalid($operation, 'invalid_sub');
+            throw new IdentityException('oidc_token_invalid', 401);
+        }
+        if (! $this->nonempty($claims['sid'] ?? null, 128)) {
+            $this->logTokenInvalid($operation, 'invalid_sid');
+            throw new IdentityException('oidc_token_invalid', 401);
+        }
+        if (array_key_exists('urn:identity-platform:application', $claims) && $claims['urn:identity-platform:application'] !== $this->config->applicationId()) {
+            $this->logTokenInvalid($operation, 'application_id_mismatch');
+            throw new IdentityException('oidc_token_invalid', 401);
+        }
+        if (array_key_exists('azp', $claims) && $claims['azp'] !== $this->config->clientId()) {
+            $this->logTokenInvalid($operation, 'azp_mismatch');
+            throw new IdentityException('oidc_token_invalid', 401);
+        }
+        if (is_array($claims['aud'] ?? null) && count($claims['aud']) > 1 && ($claims['azp'] ?? null) !== $this->config->clientId()) {
+            $this->logTokenInvalid($operation, 'aud_azp_mismatch');
             throw new IdentityException('oidc_token_invalid', 401);
         }
     }
@@ -401,7 +425,7 @@ final class OidcClient
      * @param  callable(): TResult  $work
      * @return TResult
      */
-    private function guard(callable $work): mixed
+    private function guard(callable $work, string $operation = 'oidc'): mixed
     {
         try {
             return $work();
@@ -410,12 +434,38 @@ final class OidcClient
         } catch (OAuth2Exception $error) {
             throw new IdentityException(in_array($error->getError(), ['invalid_grant', 'invalid_token', 'access_denied'], true) ? 'reauthentication_required' : 'oidc_unavailable', in_array($error->getError(), ['invalid_grant', 'invalid_token', 'access_denied'], true) ? 401 : 503);
         } catch (InvalidTokenClaimException $error) {
-            throw new IdentityException(in_array($error->getClaim(), ['at_hash', 'c_hash', 's_hash'], true) ? 'oidc_token_hash_invalid' : 'oidc_token_invalid', 401);
-        } catch (InvalidTokenExceptionInterface) {
+            $hashError = in_array($error->getClaim(), ['at_hash', 'c_hash', 's_hash'], true);
+            $this->logTokenInvalid($operation, $hashError ? 'token_hash_mismatch' : 'claim_verification_failed', [
+                'claim' => $error->getClaim(),
+            ]);
+            throw new IdentityException($hashError ? 'oidc_token_hash_invalid' : 'oidc_token_invalid', 401);
+        } catch (InvalidTokenExceptionInterface $error) {
+            $this->logTokenInvalid($operation, 'token_verification_failed', [
+                'exception' => $error::class,
+            ]);
             throw new IdentityException('oidc_token_invalid', 401);
         } catch (Throwable) {
             // Do not chain vendor exceptions: protocol messages can contain credentials or claims.
             throw new IdentityException('oidc_unavailable', 503);
+        }
+    }
+
+    /**
+     * Emit a structured, non-secret diagnostic warning whenever OIDC token verification fails.
+     *
+     * @param  array<string, string>  $context
+     */
+    private function logTokenInvalid(string $operation, string $reason, array $context = []): void
+    {
+        try {
+            Log::warning('oidc_token_invalid', [
+                'consumer' => $this->config->name(),
+                'operation' => $operation,
+                'reason' => $reason,
+                ...$context,
+            ]);
+        } catch (Throwable) {
+            // Logging failures must never mask the sanitized OIDC exception.
         }
     }
 }

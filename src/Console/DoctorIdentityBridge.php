@@ -8,8 +8,10 @@ use IdentityPlatform\Laravel\Exceptions\IdentityException;
 use IdentityPlatform\Laravel\Models\IdentityProjectionOwner;
 use IdentityPlatform\Laravel\Models\IdentityUserLink;
 use IdentityPlatform\Laravel\Support\ConsumerRegistry;
+use IdentityPlatform\Laravel\Support\ServiceTargetRegistry;
 use Illuminate\Console\Command;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Str;
 
 /** Reports configuration readiness without exposing credentials or contacting the provider. */
 class DoctorIdentityBridge extends Command
@@ -36,7 +38,10 @@ class DoctorIdentityBridge extends Command
                     'passthrough_origins' => $registry->passthroughOriginCount(),
                     'passthrough_paths' => $registry->passthroughPathCount(),
                 ];
-                $warnings = $this->bindingWarnings($registry);
+                $warnings = [
+                    ...$this->bindingWarnings($registry),
+                    ...$this->applicationIdWarnings($registry),
+                ];
             } catch (IdentityException $error) {
                 $code = $error->errorCode;
                 $valid = false;
@@ -87,5 +92,31 @@ class DoctorIdentityBridge extends Command
         }
 
         return $stale ? ['stale_consumer_binding'] : [];
+    }
+
+    /**
+     * Warn when any configured consumer or service target uses a non-UUID application_id
+     * (commonly caused by passing an application slug instead of the Identity Platform UUID).
+     *
+     * @return list<string>
+     */
+    private function applicationIdWarnings(ConsumerRegistry $registry): array
+    {
+        foreach ($registry->names() as $name) {
+            if (! Str::isUuid($registry->get($name)->applicationId())) {
+                return ['application_id_not_uuid'];
+            }
+        }
+
+        if (app()->bound(ServiceTargetRegistry::class)) {
+            $targets = app(ServiceTargetRegistry::class);
+            foreach ($targets->names() as $name) {
+                if (! Str::isUuid($targets->get($name)->applicationId())) {
+                    return ['application_id_not_uuid'];
+                }
+            }
+        }
+
+        return [];
     }
 }

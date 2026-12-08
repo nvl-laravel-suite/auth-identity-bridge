@@ -9,11 +9,13 @@ Search for the relevant fully qualified service or contract and read only its ma
 - `IdentityPlatform\Laravel\ApplicationContext\ApplicationContextManager`
 - `IdentityPlatform\Laravel\ApplicationContext\ApplicationContextRegistry`
 - `IdentityPlatform\Laravel\Auth\BrowserLifecycle`
+- `IdentityPlatform\Laravel\Auth\ContextsViewRenderer`
 - `IdentityPlatform\Laravel\Authorization\AbilityRegistry`
 - `IdentityPlatform\Laravel\Authorization\IdentityAccess`
 - `IdentityPlatform\Laravel\Authorization\OrdinaryActionRunner`
 - `IdentityPlatform\Laravel\Consumer\CommandJournal`
 - `IdentityPlatform\Laravel\Consumer\ConsumerClient`
+- `IdentityPlatform\Laravel\Consumer\InvitationRecord`
 - `IdentityPlatform\Laravel\Consumer\ManagedOperations`
 - `IdentityPlatform\Laravel\Delegation\DelegatedActionRunner`
 - `IdentityPlatform\Laravel\Facades\Identity`
@@ -64,10 +66,24 @@ public function discoverContexts(Illuminate\Http\Request $request): array
 @return array{contexts: list<ContextOption>, contextVersion: int}
 resolved @return array{contexts: list<array{selection: array{organizationId?: string, roleId?: string}, applicationName: string, organizationName: (string | null), roleName: (string | null)}>, contextVersion: int}
 public function finishLogout(Illuminate\Http\Request $request): void
+public function logoutResponse(Illuminate\Http\Request $request, bool $central=false, ?string $redirectTo=null): Symfony\Component\HttpFoundation\Response
+public function navigationResponse(Illuminate\Http\Request $request, string $url, int $status=303): Symfony\Component\HttpFoundation\Response
 public function selectContext(Illuminate\Http\Request $request): IdentityPlatform\Laravel\Auth\BrowserDestination
+public function selectSingleContext(Illuminate\Http\Request $request, ?array $discovered=null): ?IdentityPlatform\Laravel\Auth\BrowserDestination
+@param (array{contexts: list<ContextOption>, contextVersion: int} | null) $discovered
+resolved @param (array{contexts: list<array{selection: array{organizationId?: string, roleId?: string}, applicationName: string, organizationName: (string | null), roleName: (string | null)}>, contextVersion: int} | null) $discovered
 public function signOut(Illuminate\Http\Request $request): void
 public function startSignIn(Illuminate\Http\Request $request, mixed $returnPath="/", bool $resource=false): string
 public function state(): IdentityPlatform\Laravel\Auth\AuthStateView
+```
+
+## IdentityPlatform\Laravel\Auth\ContextsViewRenderer
+
+```text
+interface IdentityPlatform\Laravel\Auth\ContextsViewRenderer
+public abstract function render(Illuminate\Http\Request $request, array $contexts): Symfony\Component\HttpFoundation\Response
+@param array{contexts: list<ContextOption>, contextVersion: int} $contexts
+resolved @param array{contexts: list<array{selection: array{organizationId?: string, roleId?: string}, applicationName: string, organizationName: (string | null), roleName: (string | null)}>, contextVersion: int} $contexts
 ```
 
 ## IdentityPlatform\Laravel\Authorization\AbilityRegistry
@@ -155,6 +171,7 @@ public function call(Illuminate\Http\Request $request, string $operation, #[Sens
 @return array<array-key, mixed>
 public function operationStatus(Illuminate\Http\Request $request, array $reference): IdentityPlatform\Laravel\Consumer\ManagedCommandResult
 @param array<array-key, mixed> $reference
+public function readInvitation(string $id, ?Illuminate\Http\Request $request=null): IdentityPlatform\Laravel\Consumer\InvitationRecord
 public function readMetadata(Illuminate\Http\Request $request, array $input): IdentityPlatform\Laravel\Consumer\ManagedReadResult
 @param array<array-key, mixed> $input
 public function readProfile(Illuminate\Http\Request $request, array $input): IdentityPlatform\Laravel\Consumer\ManagedReadResult
@@ -166,6 +183,61 @@ public function updateMetadata(Illuminate\Http\Request $request, #[SensitivePara
 @param array<array-key, mixed> $input
 public function updateProfile(Illuminate\Http\Request $request, #[SensitiveParameter()] array $input): IdentityPlatform\Laravel\Consumer\ManagedCommandResult
 @param array<array-key, mixed> $input
+```
+
+## IdentityPlatform\Laravel\Consumer\InvitationRecord
+
+```text
+final readonly class IdentityPlatform\Laravel\Consumer\InvitationRecord implements JsonSerializable
+public function __construct(string $id, string $email, string $applicationId, ?string $applicationName, ?string $organizationId, ?string $organizationName, ?string $membershipRole, array $roles, array $metadata, int $version, string $status, string $createdAt, string $expiresAt, ?string $acceptedSubjectId=null): mixed
+@param non-empty-string $id
+@param non-empty-string $email
+@param non-empty-string $applicationId
+@param (non-empty-string | null) $organizationId
+@param ('owner' | 'admin' | 'member' | null) $membershipRole
+@param list<InvitationRole> $roles
+resolved @param list<array{id: non-empty-string, name: string}> $roles
+@param array<string, (bool | float | int | string | null)> $metadata
+@param positive-int $version
+@param ('pending' | 'accepted' | 'revoked' | 'expired') $status
+@param non-empty-string $createdAt
+@param non-empty-string $expiresAt
+@param (non-empty-string | null) $acceptedSubjectId
+public static function fromArray(array $data): self
+@param array<array-key, mixed> $data
+public function jsonSerialize(): array
+@return InvitationArray
+resolved @return array{id: non-empty-string, email: non-empty-string, applicationId: non-empty-string, applicationName: (string | null), organizationId: (non-empty-string | null), organizationName: (string | null), membershipRole: ('owner' | 'admin' | 'member' | null), roles: list<array{id: non-empty-string, name: string}>, metadata: array<string, (bool | float | int | string | null)>, version: positive-int, status: ('pending' | 'accepted' | 'revoked' | 'expired'), createdAt: non-empty-string, expiresAt: non-empty-string, acceptedSubjectId: (non-empty-string | null)}
+public function toArray(): array
+@return InvitationArray
+resolved @return array{id: non-empty-string, email: non-empty-string, applicationId: non-empty-string, applicationName: (string | null), organizationId: (non-empty-string | null), organizationName: (string | null), membershipRole: ('owner' | 'admin' | 'member' | null), roles: list<array{id: non-empty-string, name: string}>, metadata: array<string, (bool | float | int | string | null)>, version: positive-int, status: ('pending' | 'accepted' | 'revoked' | 'expired'), createdAt: non-empty-string, expiresAt: non-empty-string, acceptedSubjectId: (non-empty-string | null)}
+public readonly ?string $acceptedSubjectId
+@param (non-empty-string | null) $acceptedSubjectId
+public readonly string $applicationId
+@param non-empty-string $applicationId
+public readonly ?string $applicationName
+public readonly string $createdAt
+@param non-empty-string $createdAt
+public readonly string $email
+@param non-empty-string $email
+public readonly string $expiresAt
+@param non-empty-string $expiresAt
+public readonly string $id
+@param non-empty-string $id
+public readonly ?string $membershipRole
+@param ('owner' | 'admin' | 'member' | null) $membershipRole
+public readonly array $metadata
+@param array<string, (bool | float | int | string | null)> $metadata
+public readonly ?string $organizationId
+@param (non-empty-string | null) $organizationId
+public readonly ?string $organizationName
+public readonly array $roles
+@param list<InvitationRole> $roles
+resolved @param list<array{id: non-empty-string, name: string}> $roles
+public readonly string $status
+@param ('pending' | 'accepted' | 'revoked' | 'expired') $status
+public readonly int $version
+@param positive-int $version
 ```
 
 ## IdentityPlatform\Laravel\Consumer\ManagedOperations

@@ -64,7 +64,17 @@ final class ProjectionOwnership
     private function claim(string $kind, string $key, string $writer, int $epoch, string $identity, ?string $group): void
     {
         $id = hash('sha256', $kind."\0".$key);
-        IdentityProjectionOwner::query()->createOrFirst(['id' => $id], ['kind' => $kind, 'writer_binding' => $writer, 'epoch' => $epoch, 'identity_key' => $identity, 'group_name' => $group]);
+        $now = now();
+        IdentityProjectionOwner::query()->insertOrIgnore([[
+            'id' => $id,
+            'kind' => $kind,
+            'writer_binding' => $writer,
+            'epoch' => $epoch,
+            'identity_key' => $identity,
+            'group_name' => $group,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]]);
         $owner = IdentityProjectionOwner::query()->whereKey($id)->lockForUpdate()->firstOrFail();
         Contract::require($owner->writer_binding === $writer && $owner->epoch === $epoch && $owner->identity_key === $identity && $owner->group_name === $group, 'identity_projection_owner_fenced', 409);
     }

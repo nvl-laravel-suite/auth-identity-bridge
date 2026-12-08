@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace IdentityPlatform\Laravel\Auth;
 
+use IdentityPlatform\Laravel\Support\ContextDefinition;
 use IdentityPlatform\Laravel\Support\IdentityConfig;
 use IdentityPlatform\Laravel\Support\SafeReturn;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 /** Public adapter boundary; protocol, state and fences remain with their established owners.
  * @api
@@ -58,6 +60,34 @@ final class BrowserLifecycle
         return $destination;
     }
 
+    /**
+     * Commit the sole provider context option without prompting when exactly one choice exists.
+     *
+     * Returns null when zero or multiple contexts are available so the caller renders the picker.
+     *
+     * @param  array{contexts: list<ContextOption>, contextVersion: int}|null  $discovered
+     */
+    public function selectSingleContext(Request $request, ?array $discovered = null): ?BrowserDestination
+    {
+        $result = $discovered ?? $this->discoverContexts($request);
+        if (count($result['contexts']) !== 1) {
+            return null;
+        }
+        $only = $result['contexts'][0]['selection'];
+        $selection = [];
+        if (isset($only['organizationId']) && $only['organizationId'] !== '') {
+            $selection['organizationId'] = $only['organizationId'];
+        }
+        if (isset($only['roleId']) && $only['roleId'] !== '') {
+            $selection['roleId'] = $only['roleId'];
+        }
+        $destination = $this->destinations->resolve($this->config->context(), SafeReturn::path($request->session()->get('identity.return_path', '/')));
+        $this->sessions->select($request, $selection, $result['contextVersion']);
+        $request->session()->forget('identity.return_path');
+
+        return $destination;
+    }
+
     public function state(): AuthStateView
     {
         return $this->presenter->current();
@@ -76,10 +106,53 @@ final class BrowserLifecycle
         return $this->sessions->logout($request, true);
     }
 
+    /**
+     * Sign out locally (or centrally) and return an Inertia-aware redirect response.
+     *
+     * Returns an HTTP 409 `X-Inertia-Location` response (matching `Inertia::location()`) when
+     * the request carries `X-Inertia`, JSON `{redirect}` for non-Inertia JSON callers, and a
+     * standard 303 RedirectResponse for normal browser POSTs.
+     */
+    public function logoutResponse(Request $request, bool $central = false, ?string $redirectTo = null): Response
+    {
+        if ($central) {
+            $url = $this->centralSignOut($request);
+        } else {
+            $this->signOut($request);
+            $url = $redirectTo !== null
+                ? SafeReturn::path($redirectTo)
+                : $this->defaultHomePath();
+        }
+
+        return $this->navigationResponse($request, $url, 303);
+    }
+
+    /**
+     * Build a full-browser navigation response compatible with Inertia, JSON SPAs, and Blade.
+     */
+    public function navigationResponse(Request $request, string $url, int $status = 303): Response
+    {
+        if ($request->header('X-Inertia') !== null) {
+            return new Response('', 409, ['X-Inertia-Location' => $url]);
+        }
+
+        return $request->expectsJson()
+            ? response()->json(['redirect' => $url])
+            : redirect()->away($url, $status);
+    }
+
     public function finishLogout(Request $request): void
     {
         $query = CallbackInput::validate($request, $request->query());
         $this->sessions->finishLogout($request, $query['state'] ?? '');
+    }
+
+    private function defaultHomePath(): string
+    {
+        $prefix = $this->config->value('routes.path_prefix');
+        ContextDefinition::require(is_string($prefix), 'browser_context_unavailable');
+
+        return rtrim($prefix, '/').'/';
     }
 
     private function command(Request $request): void

@@ -39,10 +39,22 @@
                 "completeSignIn",
                 "discoverContexts",
                 "finishLogout",
+                "logoutResponse",
+                "navigationResponse",
                 "selectContext",
+                "selectSingleContext",
                 "signOut",
                 "startSignIn",
                 "state"
+            ],
+            "properties": [],
+            "constants": []
+        },
+        "IdentityPlatform\\Laravel\\Auth\\ContextsViewRenderer": {
+            "kind": "interface",
+            "file": "src/Auth/ContextsViewRenderer.php",
+            "methods": [
+                "render"
             ],
             "properties": [],
             "constants": []
@@ -115,6 +127,7 @@
                 "__construct",
                 "call",
                 "operationStatus",
+                "readInvitation",
                 "readMetadata",
                 "readProfile",
                 "report",
@@ -122,6 +135,33 @@
                 "updateProfile"
             ],
             "properties": [],
+            "constants": []
+        },
+        "IdentityPlatform\\Laravel\\Consumer\\InvitationRecord": {
+            "kind": "class",
+            "file": "src/Consumer/InvitationRecord.php",
+            "methods": [
+                "__construct",
+                "fromArray",
+                "jsonSerialize",
+                "toArray"
+            ],
+            "properties": [
+                "acceptedSubjectId",
+                "applicationId",
+                "applicationName",
+                "createdAt",
+                "email",
+                "expiresAt",
+                "id",
+                "membershipRole",
+                "metadata",
+                "organizationId",
+                "organizationName",
+                "roles",
+                "status",
+                "version"
+            ],
             "constants": []
         },
         "IdentityPlatform\\Laravel\\Consumer\\ManagedOperations": {

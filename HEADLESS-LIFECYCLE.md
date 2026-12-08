@@ -57,11 +57,35 @@ The controllers call `DelegationManager::start()`, `redeem($request, $request->o
 | `startSignIn(Request, returnPath = '/', resource = false)` | Verified provider authorization URL; creates the existing one-use browser-bound intent and PKCE state. |
 | `completeSignIn(Request)` | Local context-selection path after the verified code exchange and local session establishment. |
 | `discoverContexts(Request)` | Allowlisted `{contexts, contextVersion}` for the provider choices. |
+| `selectSingleContext(Request, ?array $discovered = null)` | Auto-commits the sole available context and returns its `BrowserDestination`, or `null` when zero or multiple contexts exist. |
 | `selectContext(Request)` | `BrowserDestination` after validating and committing the provider selection. |
 | `state()` | `AuthStateView` containing safe actor/effective identity and finite display decision. |
 | `signOut(Request)` | Retires local session and invalidates native session; best-effort provider revoke. |
 | `centralSignOut(Request)` | The same local retirement followed by the provider's logout-confirmation URL. |
+| `logoutResponse(Request, bool $central = false, ?string $redirectTo = null)` | Signs out locally or centrally and returns an Inertia-aware navigation response (HTTP 409 `X-Inertia-Location` when `X-Inertia` is present, JSON `{redirect}` for JSON callers, or a 303 `RedirectResponse`). |
+| `navigationResponse(Request, string $url, int $redirectStatus = 303)` | Returns an Inertia-aware full-page navigation response (`409` + `X-Inertia-Location`), JSON `{redirect}`, or standard HTTP redirect. |
 | `finishLogout(Request)` | Consumes the existing one-use, browser-bound logout continuation. |
+
+### Opt-in single-choice context auto-continue and custom context views
+
+By default, `GET /auth/contexts` always renders the context picker even when the user has only one available context. To skip the picker automatically when exactly one context is returned, opt in per consumer with `routes.auto_select_single_context => true` (or `IDENTITY_AUTO_SELECT_SINGLE_CONTEXT=true` in `config/identity.php`). When opted in, `BrowserController::contexts()` calls `selectSingleContext()` and redirects immediately (using HTTP 409 `X-Inertia-Location` when `X-Inertia` is present).
+
+To render multi-choice context selection with Inertia or a custom host view instead of the built-in Blade template, bind `IdentityPlatform\Laravel\Auth\ContextsViewRenderer` in a service provider:
+
+```php
+use IdentityPlatform\Laravel\Auth\ContextsViewRenderer;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\Response;
+
+$this->app->bind(ContextsViewRenderer::class, fn (): ContextsViewRenderer => new class implements ContextsViewRenderer
+{
+    public function render(Request $request, array $contexts): Response
+    {
+        return Inertia::render('Auth/SelectContext', $contexts)->toResponse($request);
+    }
+});
+```
 
 Commands require POST, exact configured Origin and the native CSRF token in `_token` or `X-CSRF-TOKEN`. Keep Laravel CSRF middleware enabled. Context selection requires `context_version` and accepts nullable `organizationId`/`roleId`; the provider's current choices remain authoritative. These operations do not authorize arbitrary application writes.
 
@@ -143,7 +167,7 @@ A host JSON state action can return `response()->json(Identity::browser()->state
 
 These are integration recipes, not installed/tested framework adapters. Version scope is Inertia v2 and Livewire 3.x; check your installed version when adopting them.
 
-Inertia: share `Identity::browser()->state()->toArray()` as presentation props on an admitted request. For a sign-in or central sign-out action return `Inertia::location($browser->startSignIn($request))` (or the logout URL). For a surface destination use `Inertia::location($destination->url)`. Inertia's external-location response performs full browser navigation; do not send the OIDC request through an Inertia page visit. See the official [Inertia v2 redirects guide](https://inertiajs.com/docs/v2/the-basics/redirects).
+Inertia: share `Identity::browser()->state()->toArray()` as presentation props on an admitted request. For a sign-in action return `Identity::browser()->navigationResponse($request, $browser->startSignIn($request))` (or `Inertia::location(...)`). For local or central logout from an Inertia action (replacing `Auth::logout()` since `IdentityRequestGuard` does not implement `StatefulGuard::logout()`), return `Identity::browser()->logoutResponse($request)` (or `logoutResponse($request, central: true)`), which automatically returns HTTP `409` with `X-Inertia-Location` when `X-Inertia` is present and a standard `303` redirect otherwise. For a surface destination use `Identity::browser()->navigationResponse($request, $destination->url)`. Inertia's external-location response performs full browser navigation; do not send the OIDC request through an Inertia page visit. See the official [Inertia v2 redirects guide](https://inertiajs.com/docs/v2/the-basics/redirects).
 
 Livewire: the simplest integration is the normal Blade POST form above, without `wire:submit` interception. If using a Livewire action, pass the native CSRF token explicitly in the request input/header required by `BrowserLifecycle`; call `$this->redirect($url, navigate: false)` for the returned OIDC/surface URL. Keep callbacks as ordinary full-page package routes. Do not use `wire:navigate` or `navigate: true` for OIDC. Livewire performs redirects on the frontend through its redirect helper; see official [Livewire 3 redirecting](https://livewire.laravel.com/docs/3.x/redirecting) and [navigation](https://livewire.laravel.com/docs/3.x/navigate) guidance.
 

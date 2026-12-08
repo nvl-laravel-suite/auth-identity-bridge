@@ -311,6 +311,11 @@ it('rejects invalid passthrough configuration and overlaps with registered consu
 ]);
 
 it('reports non-sensitive passthrough summary counts in doctor json output', function (): void {
+    $uuid = '01955c6e-9f40-7b31-9a10-222222222222';
+    config([
+        'identity.consumers.admin.application_id' => $uuid,
+        'identity.consumers.vendor.application_id' => $uuid,
+    ]);
     applyPassthrough([
         'origins' => ['https://qr.giftcometrue.test', 'https://links.giftcometrue.test'],
         'paths' => [

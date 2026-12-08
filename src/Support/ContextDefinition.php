@@ -19,7 +19,7 @@ use ReflectionClass;
  * @phpstan-type Credentials array{client_id: non-empty-string, client_secret: non-empty-string}
  * @phpstan-type Browser array{client_id: non-empty-string, client_secret: non-empty-string, redirect_uri: non-empty-string, post_logout_redirect_uri: non-empty-string, id_token_algorithm: 'EdDSA'|'ES256'|'RS256'}
  * @phpstan-type Http array{ca_bundle: non-empty-string|null, max_response_bytes: int}
- * @phpstan-type Routes array{enabled: bool, path_prefix: non-empty-string, guard: non-empty-string, event_uri: non-empty-string, backchannel_logout_uri: non-empty-string}
+ * @phpstan-type Routes array{enabled: bool, path_prefix: non-empty-string, guard: non-empty-string, event_uri: non-empty-string, backchannel_logout_uri: non-empty-string, auto_select_single_context: bool}
  * @phpstan-type Session array{cookie: non-empty-string, domain: non-empty-string|null, path: non-empty-string, secure: true, http_only: true, same_site: 'lax'|'none', partitioned: bool, driver: 'array'|'database'|'file'|'redis'|'memcached'|'dynamodb'|'cookie', connection: non-empty-string|null, store: non-empty-string|null, table: non-empty-string, encrypt: bool, lifetime: int, expire_on_close: bool, files: non-empty-string|null, lottery: array{int, int}, prefix: non-empty-string|null, serialization: 'php'|'json', block: bool, block_store: non-empty-string|null, block_lock_seconds: int, block_wait_seconds: int}
  * @phpstan-type Callbacks array{event_secret: non-empty-string|null, event_secret_previous: non-empty-string|null, event_secret_previous_expires_at: non-empty-string|null, invalidate_same_app_siblings: bool}
  * @phpstan-type PassthroughPath array{origin: non-empty-string, prefix: non-empty-string}
@@ -81,6 +81,25 @@ final class ContextDefinition
     public static function text(#[\SensitiveParameter] mixed $value, int $maximum = 512): void
     {
         self::require(is_string($value) && $value !== '' && strlen($value) <= $maximum && ! preg_match('/[\x00-\x20\x7f]/', $value));
+    }
+
+    /**
+     * Validate an absolute local filesystem path (spaces allowed for macOS/Herd paths; control chars and traversal rejected).
+     *
+     * @phpstan-assert =non-empty-string $value
+     */
+    public static function filePath(#[\SensitiveParameter] mixed $value, int $maximum = 4096): void
+    {
+        self::require(
+            is_string($value)
+            && $value !== ''
+            && strlen($value) <= $maximum
+            && $value === trim($value)
+            && ! preg_match('/[\x00-\x1f\x7f]/', $value)
+            && str_starts_with($value, '/')
+            && ! str_contains($value, '://')
+            && ! in_array('..', explode('/', $value), true),
+        );
     }
 
     /** @phpstan-assert =non-empty-string $name */
@@ -176,8 +195,7 @@ final class ContextDefinition
     {
         self::keys($value, ['ca_bundle', 'max_response_bytes']);
         if ($value['ca_bundle'] !== null) {
-            self::text($value['ca_bundle'], 4096);
-            self::require(str_starts_with($value['ca_bundle'], '/') && ! str_contains($value['ca_bundle'], '://'));
+            self::filePath($value['ca_bundle'], 4096);
         }
         self::integer($value['max_response_bytes'], 1024, 16777216);
     }
@@ -260,8 +278,9 @@ final class ContextDefinition
     private static function routes(#[\SensitiveParameter] array $value): void
     {
         $routes = $value['routes'];
-        self::keys($routes, ['enabled', 'path_prefix', 'guard', 'event_uri', 'backchannel_logout_uri']);
+        self::keys($routes, ['enabled', 'path_prefix', 'guard', 'event_uri', 'backchannel_logout_uri', 'auto_select_single_context']);
         self::boolean($routes['enabled']);
+        self::boolean($routes['auto_select_single_context']);
         self::name($routes['guard']);
         self::path($routes['path_prefix']);
         self::require($routes['path_prefix'] === '/' || ! str_ends_with($routes['path_prefix'], '/'));
@@ -319,8 +338,7 @@ final class ContextDefinition
         self::require(! in_array($session['driver'], ['redis', 'memcached', 'dynamodb'], true) || $session['store'] !== null);
         self::require($session['driver'] !== 'redis' || $session['connection'] !== null);
         if ($session['files'] !== null) {
-            self::text($session['files'], 4096);
-            self::require(str_starts_with($session['files'], '/'));
+            self::filePath($session['files'], 4096);
         }
         self::require($session['driver'] !== 'file' || $session['files'] !== null);
         if ($session['prefix'] !== null) {
