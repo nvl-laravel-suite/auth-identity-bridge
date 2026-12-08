@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [7.3.0] - 2026-12-09
+
 ### Added
 
 - Add `ConsumerClient::readInvitation(string $id, ?Request $request = null): InvitationRecord` and `Consumer\InvitationRecord` (with `?string $acceptedSubjectId`) consuming `POST /api/consumer/v1/app/invitations/read` for O(1) invitation lookups.
@@ -16,6 +18,12 @@
 - Accept `DateTimeInterface` values (such as Laravel Carbon instances) in `Users\Transforms\NullableTimestamp`, returning `DateTimeImmutable`.
 - Read `NVL_AUTH_IDENTITY_BRIDGE_ENABLED` and `NVL_AUTH_IDENTITY_BRIDGE_MIGRATIONS_ENABLED` via `env()` in the published `nvl-auth-identity-bridge.php` config stub.
 - Cache `NativeMappingDefinition::preflight()` once per import page/batch and replace per-row `createOrFirst()` nested savepoints with bounded chunk savepoints (`CHUNK_SIZE = 25`) plus `insertOrIgnore()` + row locking in `UserImportBootstrap`, `ProjectionOwnership`, and `UserSnapshotRepository`.
+
+<!-- NVL GENERATED CHANGES START -->
+### Changed
+
+- add v7.3.0 DX fixes, O(1) invitation lookup, Inertia logout, M2M & role-sync recipes
+<!-- NVL GENERATED CHANGES END -->
 
 ## [7.2.0] - 2026-12-07
 
