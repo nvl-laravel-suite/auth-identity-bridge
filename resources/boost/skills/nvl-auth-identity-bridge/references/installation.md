@@ -61,7 +61,7 @@ Choose exactly one migration owner before the first migration:
 php artisan vendor:publish --tag=nvl-auth-identity-bridge-migrations --no-interaction
 ```
 
-Publish migrations once during initial setup. Laravel retimestamps published migrations; publishing again can create duplicate dated copies even without `--force`. Update config or skills with their separate tags, and avoid a blanket `--provider` publication after migration setup. Do not run both vendor and host migration copies. Keep applied history intact; evolve an installed schema with a new reviewed host migration. Preserve required keys, unique constraints, indexes, ownership declarations and transaction connection.
+Publish migrations once during initial setup. Laravel retimestamps published migrations; publishing again can create duplicate dated copies even without `--force`. Update config or skills with their separate tags, and avoid a blanket `--provider` publication after migration setup. Do not run both vendor and host migration copies. Keep applied history intact; evolve an installed schema with a new reviewed host migration. Preserve required keys, unique constraints, indexes, and transaction connection.
 
 Configure `identity.connection` before migration; it must be null or the application default connection, because identity fences and host writes share one transaction. The retained `identity_*` schema and migration names are fixed; this package exposes no table-remapping API. The vendor loader runs only while the wrapper is enabled and `nvl-auth-identity-bridge.migrations.enabled` is true. With host-published migrations keep vendor loading disabled. Review existing storage and native user mappings before admitting traffic; publication does not grant authorization.
 

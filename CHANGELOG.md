@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [8.0.0] - 2026-12-09
+
+### Breaking Changes
+
+- Advance to NVL Light family 8.0.0 and remove multi-tenant `nvl/ownership` isolation, adoption adapters, and `HasOwnership` model coupling.
+
 ## [7.3.1] - 2026-12-09
 
 ### Fixed
