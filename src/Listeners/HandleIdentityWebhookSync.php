@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IdentityPlatform\Laravel\Listeners;
 
 use IdentityPlatform\Laravel\Events\IdentityEventReceived;
+use IdentityPlatform\Laravel\IdentityAccess;
 use IdentityPlatform\Laravel\IdentityUserSync;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -25,6 +26,7 @@ final class HandleIdentityWebhookSync
 {
     public function __construct(
         private readonly IdentityUserSync $sync,
+        private readonly IdentityAccess $access,
     ) {}
 
     public function handle(IdentityEventReceived $event): void
@@ -61,11 +63,19 @@ final class HandleIdentityWebhookSync
 
             if ($event->type === 'profile.invalidated') {
                 $this->sync->pullUser($user);
+                $this->access->invalidateSubject($subject);
+
+                return;
+            }
+
+            if (in_array($event->type, ['grant.created', 'grant.updated', 'role.updated'], true)) {
+                $this->access->invalidateSubject($subject);
 
                 return;
             }
 
             if (in_array($event->type, ['grant.revoked', 'client.grants_revoked'], true)) {
+                $this->access->invalidateSubject($subject);
                 $user->forceFill([
                     'identity_roles' => [],
                     'identity_permissions' => [],

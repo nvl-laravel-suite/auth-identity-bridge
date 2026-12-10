@@ -143,7 +143,7 @@ final class IdentityAuthController
         } catch (Throwable $e) {
             Log::warning('identity.callback_failed', ['message' => $e->getMessage()]);
 
-            abort(401, 'Identity Platform authentication failed: '.$e->getMessage());
+            abort(401, 'Identity Platform authentication failed.');
         }
 
         Auth::guard($guard)->login($user, remember: false);

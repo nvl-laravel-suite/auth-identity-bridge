@@ -63,19 +63,21 @@ final class IdentityWebhookController
             return response()->json(['error' => 'invalid_logout_token'], 400);
         }
 
-        if ($subject !== null) {
-            $user = $this->sync->findBySubject($subject);
+        if ($subject === null) {
+            return response()->json(['error' => 'unsupported_sid_only_logout'], 400);
+        }
 
-            if ($user !== null && config('session.driver') === 'database') {
-                $sessionConnection = config('session.connection');
-                $sessionTable = config('session.table', 'sessions');
-                $db = is_string($sessionConnection) && $sessionConnection !== ''
-                    ? DB::connection($sessionConnection)
-                    : DB::connection();
-                $db->table(is_string($sessionTable) && $sessionTable !== '' ? $sessionTable : 'sessions')
-                    ->where('user_id', $user->getKey())
-                    ->delete();
-            }
+        $user = $this->sync->findBySubject($subject);
+
+        if ($user !== null && config('session.driver') === 'database') {
+            $sessionConnection = config('session.connection');
+            $sessionTable = config('session.table', 'sessions');
+            $db = is_string($sessionConnection) && $sessionConnection !== ''
+                ? DB::connection($sessionConnection)
+                : DB::connection();
+            $db->table(is_string($sessionTable) && $sessionTable !== '' ? $sessionTable : 'sessions')
+                ->where('user_id', $user->getKey())
+                ->delete();
         }
 
         return response()->json(['ok' => true])->header('Cache-Control', 'no-store');
@@ -140,7 +142,13 @@ final class IdentityWebhookController
         $rawType = $payload['type'] ?? $payload['event'] ?? 'unknown';
         $eventType = is_string($rawType) && $rawType !== '' ? $rawType : 'unknown';
 
-        IdentityEventReceived::dispatch($eventType, $payload);
+        try {
+            IdentityEventReceived::dispatch($eventType, $payload);
+        } catch (Throwable $e) {
+            Cache::forget($dedupeKey);
+
+            throw $e;
+        }
 
         return response()->json(['received' => true]);
     }

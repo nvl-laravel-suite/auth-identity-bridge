@@ -55,6 +55,7 @@ final class IdentityUserSync
         if ($user === null && $email !== null && $emailVerified && config('identity.auto_link_verified_email', true)) {
             /** @var (Model&Authenticatable)|null $matched */
             $matched = $modelClass::query()
+                ->whereNull('identity_subject')
                 ->whereRaw('LOWER(email) = ?', [$email])
                 ->first();
 
@@ -182,7 +183,10 @@ final class IdentityUserSync
 
         if ($user === null && $email !== null) {
             /** @var Model|null $matched */
-            $matched = $modelClass::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+            $matched = $modelClass::query()
+                ->whereNull('identity_subject')
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->first();
             if ($matched !== null) {
                 $matched->setAttribute('identity_subject', $subject);
                 $user = $matched;
@@ -262,7 +266,10 @@ final class IdentityUserSync
                     $verified = ! empty($profile['emailVerified']) || ! empty($profile['email_verified']);
                     if ($email !== null && $verified) {
                         /** @var Model|null $matched */
-                        $matched = $modelClass::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+                        $matched = $modelClass::query()
+                            ->whereNull('identity_subject')
+                            ->whereRaw('LOWER(email) = ?', [$email])
+                            ->first();
                         if ($matched !== null) {
                             $matched->setAttribute('identity_subject', $subject);
                             $user = $matched;
@@ -321,8 +328,15 @@ final class IdentityUserSync
             $accountType = $rawType instanceof BackedEnum
                 ? (string) $rawType->value
                 : (is_string($rawType) ? $rawType : 'individual');
+            $configuredLocales = config('identity.import_locales', ['en', 'bg']);
+            $allowedLocales = is_array($configuredLocales)
+                ? array_values(array_filter($configuredLocales, static fn (mixed $v): bool => is_string($v) && $v !== ''))
+                : ['en', 'bg'];
+            if ($allowedLocales === []) {
+                $allowedLocales = ['en', 'bg'];
+            }
             $rawLocale = $user->getAttribute('locale');
-            $locale = is_string($rawLocale) && in_array($rawLocale, ['en', 'bg'], true) ? $rawLocale : 'en';
+            $locale = is_string($rawLocale) && in_array($rawLocale, $allowedLocales, true) ? $rawLocale : $allowedLocales[0];
             $rawTimezone = $user->getAttribute('timezone');
             $rawActive = $user->getAttribute('active');
 

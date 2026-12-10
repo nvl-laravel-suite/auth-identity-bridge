@@ -37,7 +37,6 @@ final class IdentityRoutes
 
         Route::prefix('auth')->group(function (): void {
             Route::redirect('login', '/login');
-            Route::redirect('logout', '/logout');
         });
     }
 

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * Thin, idiomatic Laravel OIDC + REST API client for Identity Platform.
@@ -232,7 +233,7 @@ final class IdentityClient
      *
      * @throws RequestException
      */
-    public function exchangeCode(string $code, string $codeVerifier, ?Request $request = null): array
+    public function exchangeCode(#[SensitiveParameter] string $code, #[SensitiveParameter] string $codeVerifier, ?Request $request = null): array
     {
         $cfg = $this->consumer($request);
 
@@ -259,7 +260,7 @@ final class IdentityClient
      *
      * @throws RequestException
      */
-    public function refreshToken(string $refreshToken, ?Request $request = null): array
+    public function refreshToken(#[SensitiveParameter] string $refreshToken, ?Request $request = null): array
     {
         $cfg = $this->consumer($request);
 
@@ -284,7 +285,7 @@ final class IdentityClient
      *
      * @throws RequestException
      */
-    public function userinfo(string $accessToken): array
+    public function userinfo(#[SensitiveParameter] string $accessToken): array
     {
         /** @var array<string, mixed> $data */
         $data = $this->http()
@@ -301,7 +302,7 @@ final class IdentityClient
      *
      * @return array<string, mixed> Verified JWT payload claims
      */
-    public function verifyJwt(string $jwt, ?string $expectedNonce = null, bool $requireApplicationClaim = true, ?Request $request = null): array
+    public function verifyJwt(#[SensitiveParameter] string $jwt, ?string $expectedNonce = null, bool $requireApplicationClaim = true, ?Request $request = null): array
     {
         $parts = explode('.', $jwt);
         if (count($parts) !== 3) {
@@ -381,7 +382,7 @@ final class IdentityClient
     /**
      * Build the central Identity Platform end-session (logout) URL.
      */
-    public function endSessionUrl(?string $idTokenHint = null, ?string $state = null, ?Request $request = null): string
+    public function endSessionUrl(#[SensitiveParameter] ?string $idTokenHint = null, ?string $state = null, ?Request $request = null): string
     {
         $cfg = $this->consumer($request);
 
@@ -406,12 +407,13 @@ final class IdentityClient
      *
      * @throws RequestException
      */
-    public function contexts(?string $accessToken = null): array
+    public function contexts(#[SensitiveParameter] ?string $accessToken = null): array
     {
         $token = $this->resolveAccessToken($accessToken);
 
         /** @var array<string, mixed> $data */
         $data = $this->clientHttp()
+            ->timeout($this->asInt(config('identity.http.authz_timeout', 5), 5))
             ->post('/api/authorization/contexts', ['token' => $token])
             ->throw()
             ->json();
@@ -427,12 +429,13 @@ final class IdentityClient
      *
      * @throws RequestException
      */
-    public function snapshot(?string $accessToken = null, array $selection = []): array
+    public function snapshot(#[SensitiveParameter] ?string $accessToken = null, array $selection = []): array
     {
         $token = $this->resolveAccessToken($accessToken);
 
         /** @var array<string, mixed> $data */
         $data = $this->clientHttp()
+            ->timeout($this->asInt(config('identity.http.authz_timeout', 5), 5))
             ->post('/api/authorization/snapshot', ['token' => $token, ...$selection])
             ->throw()
             ->json();
@@ -460,7 +463,7 @@ final class IdentityClient
     public function consumerApi(
         string $endpoint,
         array $input = [],
-        ?string $accessToken = null,
+        #[SensitiveParameter] ?string $accessToken = null,
         ?string $organizationId = null,
         ?string $roleId = null,
         ?string $consumerName = null,
@@ -513,7 +516,7 @@ final class IdentityClient
     // -- Self -----------------------------------------------------------------
 
     /** @return array<string, mixed> */
-    public function selfRead(?string $accessToken = null): array
+    public function selfRead(#[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('self/read', [], $accessToken);
     }
@@ -525,7 +528,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input  Includes `expectedVersion` and editable profile fields
      * @return array<string, mixed>
      */
-    public function selfUpdateProfile(array $input, ?string $accessToken = null): array
+    public function selfUpdateProfile(array $input, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('self/profile', $this->withIdempotencyKey($input), $accessToken);
     }
@@ -538,19 +541,19 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function queryUsers(array $input = [], ?string $accessToken = null): array
+    public function queryUsers(array $input = [], #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('app/users/query', $input, $accessToken);
     }
 
     /** @return array<string, mixed> */
-    public function readUser(string $userId, ?string $accessToken = null): array
+    public function readUser(string $userId, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('app/users/read', ['userId' => $userId], $accessToken);
     }
 
     /** @return array<string, mixed> */
-    public function getProfile(string $userId, ?string $accessToken = null): array
+    public function getProfile(string $userId, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('app/users/profile/read', ['userId' => $userId], $accessToken);
     }
@@ -565,7 +568,7 @@ final class IdentityClient
         array $changes,
         string $reason,
         ?string $idempotencyKey = null,
-        ?string $accessToken = null,
+        #[SensitiveParameter] ?string $accessToken = null,
     ): array {
         return $this->consumerApi('app/users/profile/update', [
             'userId' => $userId,
@@ -577,7 +580,7 @@ final class IdentityClient
     }
 
     /** @return array<string, mixed> */
-    public function getMetadata(string $userId, ?string $accessToken = null): array
+    public function getMetadata(string $userId, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('app/users/metadata/read', ['userId' => $userId], $accessToken);
     }
@@ -592,7 +595,7 @@ final class IdentityClient
         array $changes,
         string $reason,
         ?string $idempotencyKey = null,
-        ?string $accessToken = null,
+        #[SensitiveParameter] ?string $accessToken = null,
     ): array {
         return $this->consumerApi('app/users/metadata/update', [
             'userId' => $userId,
@@ -614,7 +617,7 @@ final class IdentityClient
         string $reason,
         ?string $returnTo = null,
         ?string $idempotencyKey = null,
-        ?string $accessToken = null,
+        #[SensitiveParameter] ?string $accessToken = null,
         ?string $consumerName = null,
     ): array {
         $input = [
@@ -641,7 +644,7 @@ final class IdentityClient
         ?string $reason = null,
         ?string $returnTo = null,
         ?string $idempotencyKey = null,
-        ?string $accessToken = null,
+        #[SensitiveParameter] ?string $accessToken = null,
         ?string $consumerName = null,
     ): array {
         $input = [
@@ -673,7 +676,7 @@ final class IdentityClient
         string $reason,
         ?string $returnTo = null,
         ?string $idempotencyKey = null,
-        ?string $accessToken = null,
+        #[SensitiveParameter] ?string $accessToken = null,
         ?string $consumerName = null,
     ): array {
         $input = [
@@ -694,7 +697,7 @@ final class IdentityClient
     // -- Access Grants, Roles & Permissions -----------------------------------
 
     /** @return array<string, mixed> */
-    public function readAccess(string $userId, ?string $accessToken = null, ?string $consumerName = null): array
+    public function readAccess(string $userId, #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/access/read', ['userId' => $userId], $accessToken, consumerName: $consumerName);
     }
@@ -706,7 +709,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input  `{ userId, expectedVersion, status, roles, allow, deny, idempotencyKey? }`
      * @return array<string, mixed>
      */
-    public function saveAccess(array $input, ?string $accessToken = null, ?string $consumerName = null): array
+    public function saveAccess(array $input, #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/access/save', $this->withIdempotencyKey($input), $accessToken, consumerName: $consumerName);
     }
@@ -715,7 +718,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function listRoles(array $input = [], ?string $accessToken = null, ?string $consumerName = null): array
+    public function listRoles(array $input = [], #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/roles/read', $input, $accessToken, consumerName: $consumerName);
     }
@@ -724,7 +727,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function roleOptions(array $input = [], ?string $accessToken = null, ?string $consumerName = null): array
+    public function roleOptions(array $input = [], #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/roles/options', $input, $accessToken, consumerName: $consumerName);
     }
@@ -733,7 +736,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function permissionOptions(array $input = [], ?string $accessToken = null, ?string $consumerName = null): array
+    public function permissionOptions(array $input = [], #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/permissions/options', $input, $accessToken, consumerName: $consumerName);
     }
@@ -745,7 +748,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input  `{ key, name, permissions, expectedVersion, idempotencyKey? }`
      * @return array<string, mixed>
      */
-    public function saveRole(array $input, ?string $accessToken = null, ?string $consumerName = null): array
+    public function saveRole(array $input, #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/roles/save', $this->withIdempotencyKey($input), $accessToken, consumerName: $consumerName);
     }
@@ -758,7 +761,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function listInvitations(array $input = [], ?string $accessToken = null, ?string $consumerName = null): array
+    public function listInvitations(array $input = [], #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/invitations/query', $input, $accessToken, consumerName: $consumerName);
     }
@@ -768,7 +771,7 @@ final class IdentityClient
      *
      * @return array<string, mixed>
      */
-    public function readInvitation(string $invitationId, ?string $accessToken = null, ?string $consumerName = null): array
+    public function readInvitation(string $invitationId, #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/invitations/read', ['invitationId' => $invitationId], $accessToken, consumerName: $consumerName);
     }
@@ -779,7 +782,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function createInvitation(array $input, ?string $accessToken = null, ?string $consumerName = null): array
+    public function createInvitation(array $input, #[SensitiveParameter] ?string $accessToken = null, ?string $consumerName = null): array
     {
         return $this->consumerApi('app/invitations/create', $this->withIdempotencyKey($input), $accessToken, consumerName: $consumerName);
     }
@@ -793,7 +796,7 @@ final class IdentityClient
         string $invitationId,
         int $expectedVersion,
         ?string $idempotencyKey = null,
-        ?string $accessToken = null,
+        #[SensitiveParameter] ?string $accessToken = null,
         ?string $consumerName = null,
     ): array {
         return $this->consumerApi('app/invitations/resend', [
@@ -812,7 +815,7 @@ final class IdentityClient
         string $invitationId,
         int $expectedVersion,
         ?string $idempotencyKey = null,
-        ?string $accessToken = null,
+        #[SensitiveParameter] ?string $accessToken = null,
         ?string $consumerName = null,
     ): array {
         return $this->consumerApi('app/invitations/revoke', [
@@ -876,7 +879,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return \Generator<int, array<string, mixed>>
      */
-    public function paginateConsumer(string $endpoint, array $input = [], ?string $accessToken = null): \Generator
+    public function paginateConsumer(string $endpoint, array $input = [], #[SensitiveParameter] ?string $accessToken = null): \Generator
     {
         $cursor = isset($input['cursor']) && is_string($input['cursor']) ? $input['cursor'] : null;
 
@@ -913,7 +916,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function operationStatus(array $input, ?string $accessToken = null): array
+    public function operationStatus(array $input, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('operations/status', $input, $accessToken);
     }
@@ -922,7 +925,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function startStepUp(array $input, ?string $accessToken = null): array
+    public function startStepUp(array $input, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('step-up/start', $this->withIdempotencyKey($input), $accessToken);
     }
@@ -931,7 +934,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function redeemStepUp(array $input, ?string $accessToken = null): array
+    public function redeemStepUp(array $input, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('step-up/redeem', $input, $accessToken);
     }
@@ -940,7 +943,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function delegationOptions(array $input = [], ?string $accessToken = null): array
+    public function delegationOptions(array $input = [], #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('delegations/options', $input, $accessToken);
     }
@@ -949,7 +952,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function startDelegation(array $input, ?string $accessToken = null): array
+    public function startDelegation(array $input, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('delegations/start', $input, $accessToken);
     }
@@ -958,7 +961,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function redeemDelegation(array $input, ?string $accessToken = null): array
+    public function redeemDelegation(array $input, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('delegations/redeem', $input, $accessToken);
     }
@@ -967,7 +970,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function checkDelegation(array $input = [], ?string $accessToken = null): array
+    public function checkDelegation(array $input = [], #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('delegations/check', $input, $accessToken);
     }
@@ -976,7 +979,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function stopDelegation(array $input = [], ?string $accessToken = null): array
+    public function stopDelegation(array $input = [], #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('delegations/stop', $input, $accessToken);
     }
@@ -985,7 +988,7 @@ final class IdentityClient
      * @param  array<string, mixed>  $input
      * @return array<string, mixed>
      */
-    public function authorizeDelegatedOperation(array $input, ?string $accessToken = null): array
+    public function authorizeDelegatedOperation(array $input, #[SensitiveParameter] ?string $accessToken = null): array
     {
         return $this->consumerApi('delegations/authorize-operation', $input, $accessToken);
     }
@@ -1148,6 +1151,7 @@ final class IdentityClient
 
         return Http::baseUrl($this->origin())
             ->acceptJson()
+            ->connectTimeout($this->asInt(config('identity.http.connect_timeout', 3), 3))
             ->timeout($this->asInt(config('identity.http.timeout', 10), 10))
             ->withOptions([
                 'verify' => is_string($caBundle) && $caBundle !== '' ? $caBundle : true,
@@ -1177,7 +1181,7 @@ final class IdentityClient
         return $input;
     }
 
-    private function resolveAccessToken(?string $accessToken): string
+    private function resolveAccessToken(#[SensitiveParameter] ?string $accessToken): string
     {
         $token = $accessToken;
         if ($token === null && app()->bound('session.store')) {

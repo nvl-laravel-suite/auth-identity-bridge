@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use IdentityPlatform\Laravel\Facades\Identity;
 use IdentityPlatform\Laravel\Tests\Fixtures\TestUser;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\Request as HttpClientRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -87,4 +88,62 @@ it('supports 2-way user sync and import via Consumer Sync v1 and Artisan command
     expect($local->name)->toBe('Alice Updated')
         ->and($local->phone)->toBe('+359888123456')
         ->and($local->email_verified_at)->not->toBeNull();
+});
+
+it('never hijacks an already-linked local user via email auto-link during login, pull, or reconciliation', function (): void {
+    config()->set('identity.provision_missing_users', false);
+
+    $victim = TestUser::query()->create([
+        'name' => 'Victim',
+        'email' => 'victim@example.test',
+        'password' => bcrypt('secret'),
+        'identity_subject' => 'sub-victim-1',
+    ]);
+
+    $sync = Identity::sync();
+
+    // 1. OIDC login with verified email matching an already-linked user must NOT overwrite identity_subject.
+    expect(fn () => $sync->resolveForLogin([
+        'sub' => 'sub-attacker-2',
+        'email' => 'victim@example.test',
+        'email_verified' => true,
+        'name' => 'Attacker',
+    ]))->toThrow(RuntimeException::class);
+
+    expect($victim->fresh()?->identity_subject)->toBe('sub-victim-1');
+
+    // 2. reconcileAll must skip an unlinked subject whose email belongs to an already-linked local user.
+    Http::fake([
+        'https://accounts.example.test/api/consumer-sync/v1/profiles.list' => Http::response([
+            'profiles' => [[
+                'subject' => 'sub-attacker-2',
+                'state' => 'active',
+                'profile' => [
+                    'email' => 'victim@example.test',
+                    'emailVerified' => true,
+                    'name' => 'Attacker',
+                ],
+            ]],
+        ]),
+        'https://accounts.example.test/api/consumer-sync/v1/profiles.read' => Http::response([
+            'profiles' => [[
+                'subject' => 'sub-attacker-2',
+                'state' => 'active',
+                'profile' => [
+                    'email' => 'victim@example.test',
+                    'name' => 'Attacker',
+                ],
+            ]],
+        ]),
+    ]);
+
+    $result = $sync->reconcileAll();
+    expect($result)->toBe(['synced' => 0, 'linked' => 0, 'skipped' => 1])
+        ->and($victim->fresh()?->identity_subject)->toBe('sub-victim-1');
+
+    // 3. pullOrProvisionBySubject must NOT hijack the already-linked row either (unique email prevents duplicate insert).
+    expect(fn () => $sync->pullOrProvisionBySubject('sub-attacker-2', 'victim@example.test', 'Attacker'))
+        ->toThrow(QueryException::class);
+
+    expect($victim->fresh()?->identity_subject)->toBe('sub-victim-1');
 });

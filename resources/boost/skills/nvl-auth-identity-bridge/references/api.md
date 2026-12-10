@@ -102,7 +102,7 @@ resolved @method static IdentityPlatform\Laravel\IdentityUserSync sync()
 ```text
 final class IdentityPlatform\Laravel\IdentityAccess
 public function __construct(IdentityPlatform\Laravel\IdentityClient $client): mixed
-public function accessToken(): ?string
+public function accessToken(bool $forceRefresh=false): ?string
 public function authorize(string|array $permissions, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false, bool $fresh=false): void
 @param (string | list<string>) $permissions
 @throws AuthorizationException
@@ -114,10 +114,12 @@ public function authorizeStaff(Illuminate\Contracts\Auth\Authenticatable|null|fa
 @throws AuthorizationException
 resolved @throws Illuminate\Auth\Access\AuthorizationException
 public function expiredSessionResponse(Illuminate\Http\Request $request): ?Symfony\Component\HttpFoundation\Response
+public function forgetRequestSnapshot(): void
 public function hasPermission(string|array $permissions, bool $fresh=false, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false): bool
 @param (string | list<string>) $permissions
 public function hasRole(string|array $roles, bool $fresh=false, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false): bool
 @param (string | list<string>) $roles
+public function invalidateSubject(string $subject): void
 public function isAdmin(Illuminate\Contracts\Auth\Authenticatable|null|false $user=false, bool $fresh=false): bool
 public function isSessionExpired(): bool
 public function isStaff(Illuminate\Contracts\Auth\Authenticatable|null|false $user=false, bool $fresh=false): bool
@@ -127,15 +129,16 @@ public function permissions(bool $fresh=false, Illuminate\Contracts\Auth\Authent
 public function roles(bool $fresh=false, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false): array
 @return list<string>
 public function selectedRoleId(): ?string
+public function shouldRefreshForRequest(Illuminate\Http\Request $request): bool
 public function snapshot(bool $fresh=false): ?array
-@return (array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int} | null)
+@return (array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int, fetched_at: float} | null)
 public function storeSnapshot(array $snapshot, array $selection=[], ?Illuminate\Contracts\Auth\Authenticatable $user=null): array
 @param array<string, mixed> $snapshot
 @param array{organizationId?: string, roleId?: string} $selection
-@return array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int}
+@return array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int, fetched_at: float}
 public function switchContext(array $selection): array
 @param array{organizationId?: string, roleId?: string} $selection
-@return array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int}
+@return array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int, fetched_at: float}
 public function syncUserColumns(Illuminate\Contracts\Auth\Authenticatable $user, array $normalized): void
 @param array{roles: list<string>, permissions: list<string>, organization_id: ?string} $normalized
 ```
@@ -151,10 +154,10 @@ public function adminUrls(): ?array
 @return (array{people: string, applications: string, audit: string} | null)
 public function applicationId(?Illuminate\Http\Request $request=null): string
 public function authorizationUrl(string $state, string $nonce, string $codeChallenge, ?Illuminate\Http\Request $request=null): string
-public function authorizeDelegatedOperation(array $input, ?string $accessToken=null): array
+public function authorizeDelegatedOperation(array $input, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function checkDelegation(array $input=[], ?string $accessToken=null): array
+public function checkDelegation(array $input=[], #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
 public function completeDelegatedOperation(array $input): array
@@ -162,7 +165,7 @@ public function completeDelegatedOperation(array $input): array
 @return array<string, mixed>
 public function consumer(?Illuminate\Http\Request $request=null): array
 @return array{name: string, application_id: string, client_id: string, client_secret: string, redirect_uri: string, logout_redirect_uri: string, post_login_route: string, login_route: string}
-public function consumerApi(string $endpoint, array $input=[], ?string $accessToken=null, ?string $organizationId=null, ?string $roleId=null, ?string $consumerName=null): array
+public function consumerApi(string $endpoint, array $input=[], #[SensitiveParameter()] ?string $accessToken=null, ?string $organizationId=null, ?string $roleId=null, ?string $consumerName=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
 @throws RequestException
@@ -174,11 +177,11 @@ public function consumerOutcomeApi(string $endpoint, array $input): array
 @return array<string, mixed>
 @throws RequestException
 resolved @throws Illuminate\Http\Client\RequestException
-public function contexts(?string $accessToken=null): array
+public function contexts(#[SensitiveParameter()] ?string $accessToken=null): array
 @return array<string, mixed>
 @throws RequestException
 resolved @throws Illuminate\Http\Client\RequestException
-public function createInvitation(array $input, ?string $accessToken=null, ?string $consumerName=null): array
+public function createInvitation(array $input, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
 public function createServiceInvitation(string $service, array $input, array $scopes=[]): array
@@ -189,17 +192,17 @@ public function createServiceInvitation(string $service, array $input, array $sc
 public function delegatedOperationStatus(array $input): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function delegationOptions(array $input=[], ?string $accessToken=null): array
+public function delegationOptions(array $input=[], #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function endSessionUrl(?string $idTokenHint=null, ?string $state=null, ?Illuminate\Http\Request $request=null): string
-public function exchangeCode(string $code, string $codeVerifier, ?Illuminate\Http\Request $request=null): array
+public function endSessionUrl(#[SensitiveParameter()] ?string $idTokenHint=null, ?string $state=null, ?Illuminate\Http\Request $request=null): string
+public function exchangeCode(#[SensitiveParameter()] string $code, #[SensitiveParameter()] string $codeVerifier, ?Illuminate\Http\Request $request=null): array
 @return array{access_token: string, id_token: string, token_type?: string, expires_in?: int, refresh_token?: string}
 @throws RequestException
 resolved @throws Illuminate\Http\Client\RequestException
-public function getMetadata(string $userId, ?string $accessToken=null): array
+public function getMetadata(string $userId, #[SensitiveParameter()] ?string $accessToken=null): array
 @return array<string, mixed>
-public function getProfile(string $userId, ?string $accessToken=null): array
+public function getProfile(string $userId, #[SensitiveParameter()] ?string $accessToken=null): array
 @return array<string, mixed>
 public function http(): Illuminate\Http\Client\PendingRequest
 public function importUsers(array $users): array
@@ -208,31 +211,31 @@ public function importUsers(array $users): array
 public function isEnabled(): bool
 public function isEnabledForRequest(Illuminate\Http\Request $request): bool
 public function issuer(): string
-public function listInvitations(array $input=[], ?string $accessToken=null, ?string $consumerName=null): array
+public function listInvitations(array $input=[], #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function listRoles(array $input=[], ?string $accessToken=null, ?string $consumerName=null): array
+public function listRoles(array $input=[], #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
 public function listSyncProfiles(?string $cursor=null, int $limit=100): array
 @return array<string, mixed>
-public function operationStatus(array $input, ?string $accessToken=null): array
+public function operationStatus(array $input, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
 public function origin(): string
-public function paginateConsumer(string $endpoint, array $input=[], ?string $accessToken=null): Generator
+public function paginateConsumer(string $endpoint, array $input=[], #[SensitiveParameter()] ?string $accessToken=null): Generator
 @param array<string, mixed> $input
 @return \Generator<int, array<string, mixed>>
 resolved @return Generator<int, array<string, mixed>>
-public function permissionOptions(array $input=[], ?string $accessToken=null, ?string $consumerName=null): array
+public function permissionOptions(array $input=[], #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function queryUsers(array $input=[], ?string $accessToken=null): array
+public function queryUsers(array $input=[], #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function readAccess(string $userId, ?string $accessToken=null, ?string $consumerName=null): array
+public function readAccess(string $userId, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @return array<string, mixed>
-public function readInvitation(string $invitationId, ?string $accessToken=null, ?string $consumerName=null): array
+public function readInvitation(string $invitationId, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @return array<string, mixed>
 public function readServiceInvitation(string $service, string $invitationId, array $scopes=[]): array
 @param list<string> $scopes
@@ -242,56 +245,56 @@ public function readSyncProfile(string $subject): array
 public function readSyncProfiles(string|array $subjects): array
 @param (string | list<string>) $subjects
 @return array<string, mixed>
-public function readUser(string $userId, ?string $accessToken=null): array
+public function readUser(string $userId, #[SensitiveParameter()] ?string $accessToken=null): array
 @return array<string, mixed>
-public function redeemDelegation(array $input, ?string $accessToken=null): array
+public function redeemDelegation(array $input, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function redeemStepUp(array $input, ?string $accessToken=null): array
+public function redeemStepUp(array $input, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function refreshToken(string $refreshToken, ?Illuminate\Http\Request $request=null): array
+public function refreshToken(#[SensitiveParameter()] string $refreshToken, ?Illuminate\Http\Request $request=null): array
 @return array{access_token: string, token_type?: string, expires_in?: int, refresh_token?: string, id_token?: string}
 @throws RequestException
 resolved @throws Illuminate\Http\Client\RequestException
-public function requestUserEmailChange(string $userId, string $newEmail, int $expectedVersion, string $reason, ?string $returnTo=null, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+public function requestUserEmailChange(string $userId, string $newEmail, int $expectedVersion, string $reason, ?string $returnTo=null, ?string $idempotencyKey=null, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @return array<string, mixed>
-public function resendInvitation(string $invitationId, int $expectedVersion, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+public function resendInvitation(string $invitationId, int $expectedVersion, ?string $idempotencyKey=null, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @return array<string, mixed>
-public function revokeInvitation(string $invitationId, int $expectedVersion, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+public function revokeInvitation(string $invitationId, int $expectedVersion, ?string $idempotencyKey=null, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @return array<string, mixed>
-public function roleOptions(array $input=[], ?string $accessToken=null, ?string $consumerName=null): array
+public function roleOptions(array $input=[], #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function saveAccess(array $input, ?string $accessToken=null, ?string $consumerName=null): array
+public function saveAccess(array $input, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function saveRole(array $input, ?string $accessToken=null, ?string $consumerName=null): array
+public function saveRole(array $input, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function selfRead(?string $accessToken=null): array
+public function selfRead(#[SensitiveParameter()] ?string $accessToken=null): array
 @return array<string, mixed>
-public function selfUpdateProfile(array $input, ?string $accessToken=null): array
+public function selfUpdateProfile(array $input, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function sendUserRecovery(string $userId, string $reason, ?string $returnTo=null, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+public function sendUserRecovery(string $userId, string $reason, ?string $returnTo=null, ?string $idempotencyKey=null, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @return array<string, mixed>
-public function sendUserVerification(string $userId, ?string $reason=null, ?string $returnTo=null, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+public function sendUserVerification(string $userId, ?string $reason=null, ?string $returnTo=null, ?string $idempotencyKey=null, #[SensitiveParameter()] ?string $accessToken=null, ?string $consumerName=null): array
 @return array<string, mixed>
 public function service(string $service, array $scopes=[]): Illuminate\Http\Client\PendingRequest
 @param list<string> $scopes
-public function snapshot(?string $accessToken=null, array $selection=[]): array
+public function snapshot(#[SensitiveParameter()] ?string $accessToken=null, array $selection=[]): array
 @param array{organizationId?: string, roleId?: string} $selection
 @return array<string, mixed>
 @throws RequestException
 resolved @throws Illuminate\Http\Client\RequestException
-public function startDelegation(array $input, ?string $accessToken=null): array
+public function startDelegation(array $input, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function startStepUp(array $input, ?string $accessToken=null): array
+public function startStepUp(array $input, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
-public function stopDelegation(array $input=[], ?string $accessToken=null): array
+public function stopDelegation(array $input=[], #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $input
 @return array<string, mixed>
 public function sync(): IdentityPlatform\Laravel\IdentityUserSync
@@ -305,17 +308,17 @@ public function syncPermissions(array $permissions, bool $prune=false, bool $dry
 @return array<string, mixed>
 @throws RequestException
 resolved @throws Illuminate\Http\Client\RequestException
-public function updateMetadata(string $userId, int $expectedVersion, array $changes, string $reason, ?string $idempotencyKey=null, ?string $accessToken=null): array
+public function updateMetadata(string $userId, int $expectedVersion, array $changes, string $reason, ?string $idempotencyKey=null, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $changes
 @return array<string, mixed>
-public function updateProfile(string $userId, int $expectedVersion, array $changes, string $reason, ?string $idempotencyKey=null, ?string $accessToken=null): array
+public function updateProfile(string $userId, int $expectedVersion, array $changes, string $reason, ?string $idempotencyKey=null, #[SensitiveParameter()] ?string $accessToken=null): array
 @param array<string, mixed> $changes
 @return array<string, mixed>
-public function userinfo(string $accessToken): array
+public function userinfo(#[SensitiveParameter()] string $accessToken): array
 @return array<string, mixed>
 @throws RequestException
 resolved @throws Illuminate\Http\Client\RequestException
-public function verifyJwt(string $jwt, ?string $expectedNonce=null, bool $requireApplicationClaim=true, ?Illuminate\Http\Request $request=null): array
+public function verifyJwt(#[SensitiveParameter()] string $jwt, ?string $expectedNonce=null, bool $requireApplicationClaim=true, ?Illuminate\Http\Request $request=null): array
 @return array<string, mixed>
 ```
 
@@ -339,7 +342,7 @@ public function token(string $service, array $scopes=[]): string
 @param list<string> $scopes
 @throws RequestException
 resolved @throws Illuminate\Http\Client\RequestException
-public function verify(string $bearerToken, array $requiredPermissions=[], bool $fresh=true): array
+public function verify(#[SensitiveParameter()] string $bearerToken, array $requiredPermissions=[], bool $fresh=true): array
 @param list<string> $requiredPermissions
 @return array<string, mixed>
 ```

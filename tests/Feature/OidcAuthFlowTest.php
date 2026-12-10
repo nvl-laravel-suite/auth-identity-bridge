@@ -120,3 +120,80 @@ it('resolves host-specific OIDC consumers and supports config-driven local_logou
     expect($response->headers->get('X-Inertia-Location'))->toBe('https://cp.example.test/vendors');
     $this->assertGuest();
 });
+
+it('does not leak internal exception messages on failed OIDC callback', function (): void {
+    Http::fake([
+        'https://accounts.example.test/api/auth/oauth2/token' => Http::response([
+            'error' => 'invalid_grant',
+            'error_description' => 'INTERNAL-SECRET-DETAIL-XYZ',
+        ], 400),
+    ]);
+
+    $response = $this->withSession([
+        'identity.oidc' => [
+            'state' => 'state-123',
+            'nonce' => 'nonce-123',
+            'verifier' => 'verifier-123',
+            'return_to' => '/dashboard',
+        ],
+    ])->getJson('https://cp.example.test/auth/callback?code=bad-code&state=state-123');
+
+    $response->assertStatus(401)
+        ->assertJsonPath('message', 'Identity Platform authentication failed.');
+    expect($response->getContent())->not->toContain('INTERNAL-SECRET-DETAIL-XYZ');
+});
+
+it('restricts delegation returnUrl to same-origin or relative paths to prevent open redirects', function (): void {
+    $staff = TestUser::query()->create([
+        'name' => 'Support Staff',
+        'email' => 'support@example.test',
+        'password' => bcrypt('secret'),
+        'identity_roles' => ['admin'],
+        'identity_permissions' => ['staff.access'],
+    ]);
+
+    Http::fake([
+        'https://accounts.example.test/api/authorization/snapshot' => Http::response([
+            'roles' => ['admin'],
+            'permissions' => ['staff.access'],
+        ], 200),
+        'https://accounts.example.test/api/consumer/v1/delegations/start' => Http::response([
+            'data' => ['id' => 'del-1', 'status' => 'active'],
+        ], 200),
+    ]);
+
+    $session = [
+        'identity' => [
+            'session' => ['access_token' => 'atk-del-1', 'expires_at' => time() + 300],
+            'authz' => ['roles' => ['admin'], 'permissions' => ['staff.access'], 'expires_at' => time() + 60],
+        ],
+    ];
+
+    $this->actingAs($staff)->withSession($session)
+        ->postJson('https://cp.example.test/identity/delegation/start', [
+            'subjectId' => 'sub-target-1',
+            'reason' => 'Investigating ticket',
+            'returnUrl' => 'https://evil.example.net/steal',
+        ])->assertStatus(422)->assertJsonValidationErrors(['returnUrl']);
+
+    $this->actingAs($staff)->withSession($session)
+        ->postJson('https://cp.example.test/identity/delegation/start', [
+            'subjectId' => 'sub-target-1',
+            'reason' => 'Investigating ticket',
+            'returnUrl' => '//evil.example.net/steal',
+        ])->assertStatus(422)->assertJsonValidationErrors(['returnUrl']);
+
+    $this->actingAs($staff)->withSession($session)
+        ->post('https://cp.example.test/identity/delegation/start', [
+            'subjectId' => 'sub-target-1',
+            'reason' => 'Investigating ticket',
+            'returnUrl' => 'https://cp.example.test/support/done',
+        ])->assertRedirect();
+
+    $this->actingAs($staff)->withSession($session)
+        ->post('https://cp.example.test/identity/delegation/start', [
+            'subjectId' => 'sub-target-1',
+            'reason' => 'Investigating ticket',
+            'returnUrl' => '/support/done',
+        ])->assertRedirect();
+});

@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
+use SensitiveParameter;
 
 /**
  * Service-to-service (M2M) OAuth2 client credentials and token/machine-key verification.
@@ -123,7 +124,7 @@ final class IdentityServiceAuth
      * @param  list<string>  $requiredPermissions
      * @return array<string, mixed> Verified `platform-service-decision.v1` payload
      */
-    public function verify(string $bearerToken, array $requiredPermissions = [], bool $fresh = true): array
+    public function verify(#[SensitiveParameter] string $bearerToken, array $requiredPermissions = [], bool $fresh = true): array
     {
         $clientIdRaw = config('identity.resource.client_id', '');
         $clientSecretRaw = config('identity.resource.client_secret', '');

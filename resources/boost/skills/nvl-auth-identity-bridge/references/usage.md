@@ -19,8 +19,9 @@ Read [installation](installation.md) for publish tags and commands, and [API](ap
 
 - Guard routes explicitly with `identity.staff`, `identity.admin`, `identity.role:...`, and `identity.permission:...`.
 - `AuthIdentityBridgeServiceProvider` does not register a global `Gate::before()` hook; use `Identity::access()` for programmatic checks and keep Laravel `can:<ability>,<model>` strictly for record-level Model Policies.
-- Safe requests (`GET`/`HEAD`) read the short-lived session snapshot (`identity.authz_cache_seconds`, default 60s). State-changing requests (`POST`/`PUT`/`PATCH`/`DELETE`) automatically pass `fresh: true` to verify live against Identity Platform.
-- When an OIDC access token expires and cannot be refreshed — or Identity Platform returns `401` on snapshot refresh — `IdentityAccess` fails closed and flags `identity.session_expired`. Middleware calls `IdentityAccess::expiredSessionResponse($request)`, returning `401` for JSON/API callers or logging out the stale local session and redirecting browsers to the consumer's `login_route` (preserving `url.intended`).
+- Safe requests (`GET`/`HEAD`) read the short-lived session snapshot (`identity.authz_cache_seconds`, default 60s). State-changing requests (`POST`/`PUT`/`PATCH`/`DELETE`) verify live once per request when `identity.authz_fresh_on_write` is `true` (deduplicated across stacked `identity.*` middleware via `$request->attributes`, with optional `identity.authz_fresh_window_seconds` grace window for rapid write bursts when webhooks are active).
+- `HandleIdentityWebhookSync` automatically calls `IdentityAccess::invalidateSubject($subject)` on `grant.revoked`, `client.grants_revoked`, `grant.created`, `grant.updated`, `role.updated`, and `profile.invalidated`, invalidating unexpired session snapshots across all session drivers and workers immediately.
+- When `/api/authorization/snapshot` returns `401` while a `refresh_token` exists, `IdentityAccess` rotates the token once (coordinated via `Cache::lock` + 15s handoff cache) and retries before failing closed and invoking `IdentityAccess::expiredSessionResponse($request)` (`401` for JSON; local logout + login redirect preserving `url.intended` for browsers).
 
 ## 4. Consumer v1 APIs, Account Lifecycle & Multi-Host Targeting
 

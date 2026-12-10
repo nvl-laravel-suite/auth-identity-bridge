@@ -27,14 +27,15 @@ final class RequireIdentityPermission
      */
     public function handle(Request $request, Closure $next, string ...$permissions): Response
     {
-        if ($request->user() === null) {
+        $user = $request->user($this->guardName());
+        if ($user === null) {
             abort(401, 'Unauthenticated.');
         }
 
         $expected = $this->parseList($permissions);
-        $fresh = ! $request->isMethodSafe();
+        $fresh = $this->access->shouldRefreshForRequest($request);
 
-        if ($expected === [] || ! $this->access->hasPermission($expected, fresh: $fresh, user: $request->user())) {
+        if ($expected === [] || ! $this->access->hasPermission($expected, fresh: $fresh, user: $user)) {
             if (($expired = $this->access->expiredSessionResponse($request)) instanceof Response) {
                 return $expired;
             }
@@ -43,6 +44,13 @@ final class RequireIdentityPermission
         }
 
         return $next($request);
+    }
+
+    private function guardName(): string
+    {
+        $guard = config('identity.guard', 'web');
+
+        return is_string($guard) && $guard !== '' ? $guard : 'web';
     }
 
     /**

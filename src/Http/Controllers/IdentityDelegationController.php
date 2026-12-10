@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace IdentityPlatform\Laravel\Http\Controllers;
 
+use Closure;
 use IdentityPlatform\Laravel\IdentityClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,20 @@ final class IdentityDelegationController
         $validated = $request->validate([
             'subjectId' => ['required', 'string'],
             'reason' => ['required', 'string', 'max:500'],
-            'returnUrl' => ['nullable', 'url'],
+            'returnUrl' => [
+                'nullable',
+                'string',
+                'max:2048',
+                function (string $attribute, mixed $value, Closure $fail) use ($request): void {
+                    if (! is_string($value) || $value === '') {
+                        return;
+                    }
+
+                    if (! $this->isAllowedReturnUrl($value, $request)) {
+                        $fail('The return URL must be a relative path or match the current host.');
+                    }
+                },
+            ],
             'durationMinutes' => ['nullable', 'integer', 'min:5', 'max:120'],
         ]);
 
@@ -94,6 +108,52 @@ final class IdentityDelegationController
         $request->session()->forget('identity.delegation');
 
         return back();
+    }
+
+    private function isAllowedReturnUrl(string $value, Request $request): bool
+    {
+        if (str_contains($value, '\\')) {
+            return false;
+        }
+
+        if (str_starts_with($value, '/') && ! str_starts_with($value, '//')) {
+            return true;
+        }
+
+        if (filter_var($value, FILTER_VALIDATE_URL) === false) {
+            return false;
+        }
+
+        $scheme = parse_url($value, PHP_URL_SCHEME);
+        $host = parse_url($value, PHP_URL_HOST);
+        $port = parse_url($value, PHP_URL_PORT);
+        $user = parse_url($value, PHP_URL_USER);
+        $pass = parse_url($value, PHP_URL_PASS);
+
+        if (
+            ! is_string($scheme)
+            || ! in_array(strtolower($scheme), ['http', 'https'], true)
+            || ! is_string($host)
+            || $user !== null
+            || $pass !== null
+        ) {
+            return false;
+        }
+
+        if (strcasecmp($host, $request->getHost()) !== 0) {
+            return false;
+        }
+
+        if (strtolower($scheme) !== strtolower($request->getScheme())) {
+            return false;
+        }
+
+        $requestPort = $request->getPort();
+        $defaultPort = strtolower($scheme) === 'https' ? 443 : 80;
+        $effectiveTargetPort = is_int($port) ? $port : $defaultPort;
+        $effectiveRequestPort = is_int($requestPort) ? $requestPort : $defaultPort;
+
+        return $effectiveTargetPort === $effectiveRequestPort;
     }
 
     /**

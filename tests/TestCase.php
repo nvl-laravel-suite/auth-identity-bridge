@@ -122,6 +122,8 @@ abstract class TestCase extends Orchestra
             Route::get('/staff-only', static fn () => response('staff-ok'))->middleware(['auth', 'identity.staff'])->name('staff.only');
             Route::get('/admin-only', static fn () => response('admin-ok'))->middleware(['auth', 'identity.admin'])->name('admin.only');
             Route::post('/orders/refund', static fn () => response()->json(['refunded' => true]))->middleware(['auth', 'identity.permission:orders.refund']);
+            Route::post('/orders/stacked-write', static fn () => response()->json(['ok' => true]))
+                ->middleware(['auth', 'identity.staff', 'identity.admin', 'identity.role:admin,ops', 'identity.permission:orders.refund|orders.cancel']);
             Route::get('/ops-only', static fn () => response('ops-ok'))->middleware(['auth', 'identity.role:ops,admin']);
         });
 

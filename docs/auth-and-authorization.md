@@ -46,15 +46,16 @@ Each host in `config('identity.hosts')` resolves its own OIDC client coordinates
 
 ## 3. Roles & Permissions (Identity Platform Only — Zero Spatie)
 
-Authorization flows through three synchronized layers:
+Authorization flows through four synchronized layers designed for low latency and instant revocation:
 
-1. **Session cache (`session('identity.authz')`)**: stores `{ roles, permissions, organization_id, role_id, selection, expires_at }` (capped at `min(authz_cache_seconds, remote expires_at)`, default 60 seconds).
-2. **Live refresh, fail-closed writes & graceful expired-session recovery**:
-   - Expired snapshots automatically refetch `/api/authorization/snapshot` (auto-refreshing `access_token` via `refresh_token` when available).
-   - State-changing writes (`POST`/`PUT`/`PATCH`/`DELETE`) pass `fresh: true` automatically in all `identity.*` middleware so revoked grants take effect immediately.
-   - If the OIDC access token expires and cannot be refreshed — or Identity Platform returns `401` on snapshot refresh — `IdentityAccess` fails closed (`[]`) and flags `session('identity.session_expired', true)`.
-   - All `identity.*` middleware check `IdentityAccess::expiredSessionResponse($request)`: JSON/API requests receive `401`, while browser requests log out the stale local session and redirect to the active consumer's `login_route` (preserving `url.intended` on safe GET navigations) instead of stranding users on a `403` error page.
-3. **Persisted JSON mirror on `users`**: `identity_roles` (`jsonb` on PostgreSQL / `json` on SQLite & MySQL), `identity_permissions`, `identity_organization_id`, and `identity_synced_at` — used by CLI commands, queued jobs, and Eloquent queries when no interactive web session exists.
+1. **Per-request memoization (`$request->attributes`)**: deduplicates stacked `identity.*` middleware (e.g. `identity.staff` + `identity.admin` + `identity.permission:...`) and repeated `Identity::access()` calls within the same HTTP request into **at most one** Identity Platform round-trip (Octane/Swoole safe).
+2. **Session cache (`session('identity.authz')`) + instant webhook invalidation**: stores `{ roles, permissions, organization_id, role_id, selection, expires_at, fetched_at }` (capped at `min(authz_cache_seconds, remote expires_at)`, default 60s). Calling `IdentityAccess::invalidateSubject($subject)` (triggered automatically by `HandleIdentityWebhookSync` on `grant.revoked`, `client.grants_revoked`, `grant.created`, `grant.updated`, `role.updated`, and `profile.invalidated`) marks a shared `Cache` epoch so unexpired session caches across **every session driver and PHP-FPM worker** refetch live on the very next request.
+3. **Live write verification, refresh-token rotation coordination & graceful expired-session recovery**:
+   - State-changing writes (`POST`/`PUT`/`PATCH`/`DELETE`) verify live once per request when `identity.authz_fresh_on_write` is `true` (default). Optional `identity.authz_fresh_window_seconds` (default `0`; e.g. `5`–`15` when webhooks are active) avoids external RTTs across rapid write bursts while still honoring instant webhook invalidation.
+   - If `/api/authorization/snapshot` returns `401` while a `refresh_token` is available, `IdentityAccess` rotates the token once (coordinated via `Cache::lock` + a 15-second handoff cache so parallel requests never race and falsely log users out) and retries the snapshot before failing closed.
+   - Authorization HTTP calls use tighter timeouts (`identity.http.connect_timeout: 3`, `identity.http.authz_timeout: 5`) to prevent PHP-FPM worker starvation during upstream latency spikes.
+   - If the OIDC access token is expired and cannot be refreshed — or Identity Platform still returns `401` — `IdentityAccess` fails closed (`[]`) and flags `session('identity.session_expired', true)`. All `identity.*` middleware call `IdentityAccess::expiredSessionResponse($request)`, returning `401` for JSON/API callers or logging out the stale local session and redirecting browsers to the active consumer's `login_route` (preserving `url.intended`).
+4. **Persisted JSON mirror on `users`**: `identity_roles` (`jsonb` on PostgreSQL / `json` on SQLite & MySQL), `identity_permissions`, `identity_organization_id`, and `identity_synced_at` — used by CLI commands, queued jobs, and Eloquent queries when no interactive web session exists.
 
 ### Explicit Route Middleware
 

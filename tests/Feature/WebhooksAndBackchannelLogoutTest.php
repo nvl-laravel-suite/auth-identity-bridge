@@ -124,3 +124,53 @@ it('rejects malformed Ed25519 signature lengths cleanly and parses verified raw 
     Event::assertDispatched(IdentityEventReceived::class, static fn (IdentityEventReceived $event): bool => $event->type === 'profile.invalidated'
         && ($event->payload['subject'] ?? null) === 'sub-raw-1');
 });
+
+it('forgets webhook deduplication key when event dispatch throws so retries succeed', function (): void {
+    $attempts = 0;
+    Event::listen(IdentityEventReceived::class, static function (IdentityEventReceived $event) use (&$attempts): void {
+        if ($event->type !== 'retryable.event') {
+            return;
+        }
+        $attempts++;
+        if ($attempts === 1) {
+            throw new RuntimeException('Transient listener failure');
+        }
+    });
+
+    $body = json_encode(['type' => 'retryable.event', 'subject' => 'sub-retry-1'], JSON_THROW_ON_ERROR);
+    $ts = (string) time();
+    $sig = 'v1='.hash_hmac('sha256', "evt-retry-1.{$ts}.{$body}", 'whsec-current-secret');
+    $headers = [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_X_IDENTITY_EVENT_ID' => 'evt-retry-1',
+        'HTTP_X_IDENTITY_TIMESTAMP' => $ts,
+        'HTTP_X_IDENTITY_SIGNATURE' => $sig,
+    ];
+
+    $this->call('POST', 'https://cp.example.test/identity/events', [], [], [], $headers, $body)
+        ->assertStatus(500);
+
+    $this->call('POST', 'https://cp.example.test/identity/events', [], [], [], $headers, $body)
+        ->assertOk()
+        ->assertJson(['received' => true]);
+
+    expect($attempts)->toBe(2);
+});
+
+it('rejects sid-only backchannel logout tokens without a sub claim', function (): void {
+    $sidOnly = $this->makeSignedJwt([
+        'iss' => 'https://accounts.example.test/api/auth',
+        'sid' => 'sid-only-1',
+        'aud' => 'client-cp-1',
+        'events' => ['http://schemas.openid.net/event/backchannel-logout' => (object) []],
+        'exp' => time() + 120,
+    ], kid: 'kid-sid-only');
+
+    Http::fake([
+        'https://accounts.example.test/api/auth/jwks' => Http::response($sidOnly['jwks']),
+    ]);
+
+    $this->postJson('https://cp.example.test/auth/backchannel-logout', [
+        'logout_token' => $sidOnly['jwt'],
+    ])->assertStatus(400)->assertJson(['error' => 'unsupported_sid_only_logout']);
+});

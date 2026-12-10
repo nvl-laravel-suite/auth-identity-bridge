@@ -66,8 +66,15 @@ return [
         'email' => 'email',
     ],
 
+    // Supported locales validated during bulk `profiles.import` pushes.
+    'import_locales' => ['en', 'bg'],
+
     // Cache duration (seconds) for live Identity Platform role/permission introspection.
     'authz_cache_seconds' => (int) env('IDENTITY_AUTHZ_CACHE_SECONDS', 60),
+    // Whether non-GET/HEAD writes automatically verify authorization live against Identity Platform.
+    'authz_fresh_on_write' => filter_var(env('IDENTITY_AUTHZ_FRESH_ON_WRITE', true), FILTER_VALIDATE_BOOL),
+    // Optional grace window (seconds) to reuse a just-fetched snapshot across rapid write bursts (0 = always live once per write request).
+    'authz_fresh_window_seconds' => (int) env('IDENTITY_AUTHZ_FRESH_WINDOW_SECONDS', 0),
 
     /*
     |--------------------------------------------------------------------------
@@ -107,6 +114,8 @@ return [
     'webhook_auto_sync' => filter_var(env('IDENTITY_WEBHOOK_AUTO_SYNC', true), FILTER_VALIDATE_BOOL),
     'http' => [
         'timeout' => 10,
+        'connect_timeout' => 3,
+        'authz_timeout' => 5,
         'ca_bundle' => env('IDENTITY_CA_BUNDLE') ?: null,
     ],
 ];

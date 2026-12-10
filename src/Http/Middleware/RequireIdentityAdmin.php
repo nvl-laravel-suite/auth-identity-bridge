@@ -26,15 +26,16 @@ final class RequireIdentityAdmin
      */
     public function handle(Request $request, Closure $next): Response
     {
-        if ($request->user() === null) {
+        $user = $request->user($this->guardName());
+        if ($user === null) {
             abort(401, 'Unauthenticated.');
         }
 
         $configured = config('identity.permissions.admin_permission', 'admin.access');
         $permission = is_string($configured) && $configured !== '' ? $configured : 'admin.access';
-        $fresh = ! $request->isMethodSafe();
+        $fresh = $this->access->shouldRefreshForRequest($request);
 
-        if (! $this->access->hasPermission($permission, fresh: $fresh, user: $request->user())) {
+        if (! $this->access->hasPermission($permission, fresh: $fresh, user: $user)) {
             if (($expired = $this->access->expiredSessionResponse($request)) instanceof Response) {
                 return $expired;
             }
@@ -43,5 +44,12 @@ final class RequireIdentityAdmin
         }
 
         return $next($request);
+    }
+
+    private function guardName(): string
+    {
+        $guard = config('identity.guard', 'web');
+
+        return is_string($guard) && $guard !== '' ? $guard : 'web';
     }
 }

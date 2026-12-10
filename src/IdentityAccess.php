@@ -6,11 +6,13 @@ namespace IdentityPlatform\Laravel;
 
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -28,9 +30,45 @@ use Throwable;
  */
 final class IdentityAccess
 {
+    private const string REQUEST_SNAPSHOT_ATTR = 'identity.authz.request_snapshot';
+
     public function __construct(
         private readonly IdentityClient $client,
     ) {}
+
+    /**
+     * Determine whether authorization middleware should force a live snapshot check
+     * for the given HTTP request (defaults to live verification on non-GET/HEAD writes).
+     */
+    public function shouldRefreshForRequest(Request $request): bool
+    {
+        return ! $request->isMethodSafe()
+            && (bool) config('identity.authz_fresh_on_write', true);
+    }
+
+    /**
+     * Invalidate cached authorization snapshots for an Identity Platform subject across
+     * all workers and session drivers (called automatically by webhook sync listeners).
+     */
+    public function invalidateSubject(string $subject): void
+    {
+        if ($subject === '') {
+            return;
+        }
+
+        Cache::put($this->invalidationCacheKey($subject), microtime(true), now()->addHours(24));
+        $this->forgetRequestSnapshot();
+    }
+
+    /**
+     * Clear any per-request memoized authorization snapshot on the current HTTP request.
+     */
+    public function forgetRequestSnapshot(): void
+    {
+        if (app()->bound('request')) {
+            request()->attributes->remove(self::REQUEST_SNAPSHOT_ATTR);
+        }
+    }
 
     /**
      * Normalize and store an Identity Platform authorization snapshot in session
@@ -44,7 +82,8 @@ final class IdentityAccess
      *     organization_id: ?string,
      *     role_id: ?string,
      *     selection: array<string, string>,
-     *     expires_at: int
+     *     expires_at: int,
+     *     fetched_at: float
      * }
      */
     public function storeSnapshot(array $snapshot, array $selection = [], ?Authenticatable $user = null): array
@@ -55,6 +94,8 @@ final class IdentityAccess
             session()->put('identity.authz', $normalized);
             session()->forget('identity.session_expired');
         }
+
+        $this->rememberRequestSnapshot($normalized, fresh: true);
 
         $targetUser = $user ?? $this->authenticatedUser();
         if ($targetUser !== null) {
@@ -75,11 +116,14 @@ final class IdentityAccess
      *     organization_id: ?string,
      *     role_id: ?string,
      *     selection: array<string, string>,
-     *     expires_at: int
+     *     expires_at: int,
+     *     fetched_at: float
      * }
      */
     public function switchContext(array $selection): array
     {
+        $this->forgetRequestSnapshot();
+
         $token = $this->accessToken();
         if ($token === null) {
             throw new \RuntimeException('No active Identity Platform session to switch context.');
@@ -92,8 +136,10 @@ final class IdentityAccess
 
     /**
      * Return the active session's authorization snapshot, refreshing live from
-     * Identity Platform when expired or when `$fresh` is true.
+     * Identity Platform when expired, invalidated via webhook, or when `$fresh` is true.
      *
+     * Deduplicates repeated checks (including stacked `identity.*` middleware on writes)
+     * within the same HTTP request via per-request memoization on `$request->attributes`.
      * Returns `null` when no live Identity OIDC session exists (e.g. CLI/jobs).
      *
      * @return array{
@@ -102,7 +148,8 @@ final class IdentityAccess
      *     organization_id: ?string,
      *     role_id: ?string,
      *     selection: array<string, string>,
-     *     expires_at: int
+     *     expires_at: int,
+     *     fetched_at: float
      * }|null
      */
     public function snapshot(bool $fresh = false): ?array
@@ -111,24 +158,42 @@ final class IdentityAccess
             return null;
         }
 
-        /** @var array{roles?: list<string>, permissions?: list<string>, organization_id?: ?string, role_id?: ?string, selection?: array<string, string>, expires_at?: int}|null $cached */
+        $memoized = $this->getRequestSnapshot();
+        if ($memoized !== null && (! $fresh || $memoized['fresh'])) {
+            return $memoized['snapshot'];
+        }
+
+        /** @var array{roles?: list<string>, permissions?: list<string>, organization_id?: ?string, role_id?: ?string, selection?: array<string, string>, expires_at?: int, fetched_at?: float|int}|null $cached */
         $cached = session('identity.authz');
         $hasOidcSession = is_array(session('identity.session')) && is_string(session('identity.session.access_token'));
+        $invalidated = is_array($cached) && $this->isSubjectInvalidated($cached);
 
-        if (
-            ! $fresh
-            && is_array($cached)
+        $cachedUnexpired = is_array($cached)
+            && ! $invalidated
             && isset($cached['expires_at'])
-            && (int) $cached['expires_at'] > time()
-        ) {
-            return [
-                'roles' => $this->stringList($cached['roles'] ?? []),
-                'permissions' => $this->stringList($cached['permissions'] ?? []),
-                'organization_id' => is_string($cached['organization_id'] ?? null) ? $cached['organization_id'] : null,
-                'role_id' => is_string($cached['role_id'] ?? null) ? $cached['role_id'] : null,
-                'selection' => is_array($cached['selection'] ?? null) ? $cached['selection'] : [],
-                'expires_at' => (int) $cached['expires_at'],
-            ];
+            && (int) $cached['expires_at'] > time();
+
+        if ($cachedUnexpired) {
+            $fetchedAt = is_numeric($cached['fetched_at'] ?? null) ? (float) $cached['fetched_at'] : 0.0;
+            $freshWindowRaw = config('identity.authz_fresh_window_seconds', 0);
+            $freshWindow = max(0, is_numeric($freshWindowRaw) ? (int) $freshWindowRaw : 0);
+            $withinFreshWindow = $fresh && $freshWindow > 0 && $fetchedAt > 0.0 && (microtime(true) - $fetchedAt) < $freshWindow;
+
+            if (! $fresh || $withinFreshWindow) {
+                $hydrated = [
+                    'roles' => $this->stringList($cached['roles'] ?? []),
+                    'permissions' => $this->stringList($cached['permissions'] ?? []),
+                    'organization_id' => is_string($cached['organization_id'] ?? null) ? $cached['organization_id'] : null,
+                    'role_id' => is_string($cached['role_id'] ?? null) ? $cached['role_id'] : null,
+                    'selection' => is_array($cached['selection'] ?? null) ? $cached['selection'] : [],
+                    'expires_at' => (int) $cached['expires_at'],
+                    'fetched_at' => $fetchedAt,
+                ];
+
+                $this->rememberRequestSnapshot($hydrated, fresh: $withinFreshWindow);
+
+                return $hydrated;
+            }
         }
 
         if (! $hasOidcSession) {
@@ -140,21 +205,17 @@ final class IdentityAccess
             session()->forget('identity.authz');
             session()->put('identity.session_expired', true);
 
-            return [
-                'roles' => [],
-                'permissions' => [],
-                'organization_id' => null,
-                'role_id' => null,
-                'selection' => [],
-                'expires_at' => 0,
-            ];
+            $empty = $this->emptySnapshot([]);
+            $this->rememberRequestSnapshot($empty, fresh: true);
+
+            return $empty;
         }
 
         /** @var array{organizationId?: string, roleId?: string} $selection */
         $selection = is_array($cached['selection'] ?? null) ? $cached['selection'] : [];
 
         try {
-            $remote = $this->client->snapshot($token, $selection);
+            $remote = $this->fetchSnapshotWithRetryOn401($token, $selection);
 
             return $this->storeSnapshot($remote, $selection);
         } catch (Throwable $e) {
@@ -165,14 +226,10 @@ final class IdentityAccess
                 session()->put('identity.session_expired', true);
             }
 
-            return [
-                'roles' => [],
-                'permissions' => [],
-                'organization_id' => null,
-                'role_id' => null,
-                'selection' => $selection,
-                'expires_at' => 0,
-            ];
+            $empty = $this->emptySnapshot($selection);
+            $this->rememberRequestSnapshot($empty, fresh: true);
+
+            return $empty;
         }
     }
 
@@ -221,9 +278,12 @@ final class IdentityAccess
 
     /**
      * Return a valid access token for the current OIDC session, automatically
-     * refreshing via `refresh_token` when expired or near expiry.
+     * refreshing via `refresh_token` when expired, near expiry, or when `$forceRefresh` is true.
+     *
+     * Coordinates concurrent token rotations across parallel requests using a short-lived
+     * `Cache::lock` and 15-second rotation handoff to prevent false logouts.
      */
-    public function accessToken(): ?string
+    public function accessToken(bool $forceRefresh = false): ?string
     {
         if (! $this->hasSession()) {
             return null;
@@ -236,7 +296,7 @@ final class IdentityAccess
         }
 
         $expiresAt = (int) ($oidc['expires_at'] ?? 0);
-        if ($expiresAt === 0 || $expiresAt > time() + 15) {
+        if (! $forceRefresh && ($expiresAt === 0 || $expiresAt > time() + 15)) {
             return $oidc['access_token'];
         }
 
@@ -245,26 +305,10 @@ final class IdentityAccess
             : null;
 
         if ($refreshToken === null) {
-            return $expiresAt > time() ? $oidc['access_token'] : null;
+            return ! $forceRefresh && $expiresAt > time() ? $oidc['access_token'] : null;
         }
 
-        try {
-            $refreshed = $this->client->refreshToken($refreshToken);
-            $updated = [
-                'access_token' => $refreshed['access_token'],
-                'refresh_token' => $refreshed['refresh_token'] ?? $refreshToken,
-                'id_token' => $refreshed['id_token'] ?? ($oidc['id_token'] ?? null),
-                'sid' => $oidc['sid'] ?? null,
-                'expires_at' => time() + (int) ($refreshed['expires_in'] ?? 300),
-            ];
-            session()->put('identity.session', $updated);
-
-            return $updated['access_token'];
-        } catch (Throwable $e) {
-            Log::warning('identity.access_token_refresh_failed', ['message' => $e->getMessage()]);
-
-            return null;
-        }
+        return $this->rotateRefreshTokenSafely($refreshToken, $oidc);
     }
 
     /** @return list<string> */
@@ -440,7 +484,8 @@ final class IdentityAccess
      *     organization_id: ?string,
      *     role_id: ?string,
      *     selection: array<string, string>,
-     *     expires_at: int
+     *     expires_at: int,
+     *     fetched_at: float
      * }
      */
     private function normalizeSnapshot(array $snapshot, array $selection): array
@@ -476,7 +521,222 @@ final class IdentityAccess
                 'roleId' => is_string($roleId) ? $roleId : null,
             ], static fn (?string $v): bool => $v !== null && $v !== ''),
             'expires_at' => $expiresAt,
+            'fetched_at' => microtime(true),
         ];
+    }
+
+    /**
+     * @param  array{organizationId?: string, roleId?: string}  $selection
+     * @return array<string, mixed>
+     */
+    private function fetchSnapshotWithRetryOn401(string $token, array $selection): array
+    {
+        try {
+            return $this->client->snapshot($token, $selection);
+        } catch (RequestException $e) {
+            if ($e->response->status() !== 401 || ! $this->hasRefreshToken()) {
+                throw $e;
+            }
+
+            $refreshedToken = $this->accessToken(forceRefresh: true);
+            if ($refreshedToken === null || $refreshedToken === $token) {
+                throw $e;
+            }
+
+            return $this->client->snapshot($refreshedToken, $selection);
+        }
+    }
+
+    private function hasRefreshToken(): bool
+    {
+        $refresh = session('identity.session.refresh_token');
+
+        return is_string($refresh) && $refresh !== '';
+    }
+
+    /**
+     * @param  array{access_token?: string, refresh_token?: ?string, id_token?: ?string, sid?: ?string, expires_at?: int}  $oidc
+     */
+    private function rotateRefreshTokenSafely(string $refreshToken, array $oidc): ?string
+    {
+        $hash = hash('sha256', $refreshToken);
+        $handoffKey = 'identity.refresh.handoff.'.$hash;
+        $lockKey = 'identity.refresh.lock.'.$hash;
+
+        $adoptHandoff = static function (string $key): ?string {
+            $cached = Cache::get($key);
+            if (! is_array($cached) || ! is_string($cached['access_token'] ?? null) || $cached['access_token'] === '') {
+                return null;
+            }
+
+            session()->put('identity.session', $cached);
+
+            return $cached['access_token'];
+        };
+
+        if (($adopted = $adoptHandoff($handoffKey)) !== null) {
+            return $adopted;
+        }
+
+        $performRefresh = function () use ($refreshToken, $oidc, $handoffKey, $adoptHandoff): ?string {
+            if (($adopted = $adoptHandoff($handoffKey)) !== null) {
+                return $adopted;
+            }
+
+            try {
+                $refreshed = $this->client->refreshToken($refreshToken);
+                $updated = [
+                    'access_token' => $refreshed['access_token'],
+                    'refresh_token' => $refreshed['refresh_token'] ?? $refreshToken,
+                    'id_token' => $refreshed['id_token'] ?? ($oidc['id_token'] ?? null),
+                    'sid' => $oidc['sid'] ?? null,
+                    'expires_at' => time() + (int) ($refreshed['expires_in'] ?? 300),
+                ];
+
+                session()->put('identity.session', $updated);
+                Cache::put($handoffKey, $updated, now()->addSeconds(15));
+
+                return $updated['access_token'];
+            } catch (Throwable $e) {
+                Log::warning('identity.access_token_refresh_failed', ['message' => $e->getMessage()]);
+
+                return null;
+            }
+        };
+
+        $store = Cache::getStore();
+        if ($store instanceof LockProvider) {
+            try {
+                /** @var string|null $result */
+                $result = $store->lock($lockKey, 10)->block(5, $performRefresh);
+
+                return $result;
+            } catch (Throwable) {
+                // Fall back to handoff check or direct refresh if lock times out or backend errors.
+                return $adoptHandoff($handoffKey) ?? $performRefresh();
+            }
+        }
+
+        return $performRefresh();
+    }
+
+    /**
+     * @param  array{roles?: list<string>, permissions?: list<string>, organization_id?: ?string, role_id?: ?string, selection?: array<string, string>, expires_at?: int, fetched_at?: float|int}  $cached
+     */
+    private function isSubjectInvalidated(array $cached): bool
+    {
+        $user = $this->authenticatedUser();
+        if (! $user instanceof Model) {
+            return false;
+        }
+
+        $subject = $user->getAttribute('identity_subject');
+        if (! is_string($subject) || $subject === '') {
+            return false;
+        }
+
+        $invalidatedAt = Cache::get($this->invalidationCacheKey($subject));
+        if (! is_numeric($invalidatedAt)) {
+            return false;
+        }
+
+        $fetchedAt = is_numeric($cached['fetched_at'] ?? null) ? (float) $cached['fetched_at'] : 0.0;
+
+        return (float) $invalidatedAt > $fetchedAt;
+    }
+
+    private function invalidationCacheKey(string $subject): string
+    {
+        return 'identity.authz.invalidated_at.'.hash('sha256', $subject);
+    }
+
+    /**
+     * @param  array{organizationId?: string, roleId?: string}  $selection
+     * @return array{
+     *     roles: list<string>,
+     *     permissions: list<string>,
+     *     organization_id: ?string,
+     *     role_id: ?string,
+     *     selection: array<string, string>,
+     *     expires_at: int,
+     *     fetched_at: float
+     * }
+     */
+    private function emptySnapshot(array $selection): array
+    {
+        return [
+            'roles' => [],
+            'permissions' => [],
+            'organization_id' => null,
+            'role_id' => null,
+            'selection' => $selection,
+            'expires_at' => 0,
+            'fetched_at' => 0.0,
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     roles: list<string>,
+     *     permissions: list<string>,
+     *     organization_id: ?string,
+     *     role_id: ?string,
+     *     selection: array<string, string>,
+     *     expires_at: int,
+     *     fetched_at: float
+     * }  $snapshot
+     */
+    private function rememberRequestSnapshot(array $snapshot, bool $fresh): void
+    {
+        if (! app()->bound('request')) {
+            return;
+        }
+
+        request()->attributes->set(self::REQUEST_SNAPSHOT_ATTR, [
+            'snapshot' => $snapshot,
+            'fresh' => $fresh,
+        ]);
+    }
+
+    /**
+     * @return array{
+     *     snapshot: array{
+     *         roles: list<string>,
+     *         permissions: list<string>,
+     *         organization_id: ?string,
+     *         role_id: ?string,
+     *         selection: array<string, string>,
+     *         expires_at: int,
+     *         fetched_at: float
+     *     },
+     *     fresh: bool
+     * }|null
+     */
+    private function getRequestSnapshot(): ?array
+    {
+        if (! app()->bound('request')) {
+            return null;
+        }
+
+        $value = request()->attributes->get(self::REQUEST_SNAPSHOT_ATTR);
+        if (! is_array($value) || ! is_array($value['snapshot'] ?? null) || ! is_bool($value['fresh'] ?? null)) {
+            return null;
+        }
+
+        /** @var array{
+         *     snapshot: array{
+         *         roles: list<string>,
+         *         permissions: list<string>,
+         *         organization_id: ?string,
+         *         role_id: ?string,
+         *         selection: array<string, string>,
+         *         expires_at: int,
+         *         fetched_at: float
+         *     },
+         *     fresh: bool
+         * } $value
+         */
+        return $value;
     }
 
     /** @return list<string> */
