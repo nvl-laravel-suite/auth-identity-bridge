@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [8.0.1] - 2026-12-10
+
+<!-- NVL GENERATED CHANGES START -->
+### Changed
+
+- replace multi-table bridge with lean zero-table Identity Platform SDK
+- harden all 26 packages, sync v8 docs and Boost skills for production
+<!-- NVL GENERATED CHANGES END -->
+
 ## [8.0.0] - 2026-12-09
 
 ### Breaking Changes
