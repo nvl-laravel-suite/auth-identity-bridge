@@ -3,7 +3,7 @@
 Targets PHP 8.4+ and Laravel 13. This standalone Identity Platform consumer retains the `IdentityPlatform\Laravel` PHP namespace and requires neither `nvl/core` nor `nvl/auth`.
 
 ```sh
-composer require nvl/auth-identity-bridge:^7.0
+composer require nvl/auth-identity-bridge:^8.0
 ```
 
 ## Provider discovery
@@ -12,7 +12,7 @@ Composer package discovery registers these package-owned providers:
 
 - `IdentityPlatform\Laravel\Providers\AuthIdentityBridgeServiceProvider`
 
-The discovered wrapper keeps authentication disabled by default. It registers `IdentityPlatform\Laravel\IdentityServiceProvider` only when `nvl-auth-identity-bridge.enabled` is true. That opt-in provider owns the browser routes, middleware, import and reconciliation commands. Configure the trusted named consumers before enabling it.
+The discovered provider merges `config/identity.php` and keeps browser authentication inactive until `identity.enabled` is true. Mount routes explicitly via `IdentityRoutes::session()`, `IdentityRoutes::oidc()`, `IdentityRoutes::webhooks()`, and `IdentityRoutes::delegation()`.
 
 Do not publish or copy vendor providers into the application. If discovery is deliberately disabled, register these exact classes in the application’s `bootstrap/providers.php`. Host policy and extension bindings belong in an application provider; see [usage](usage.md) for which bindings are required.
 
@@ -40,7 +40,6 @@ That group copies the full skill tree to `.agents/skills`. Avoid force-overwriti
 - `nvl-auth-identity-bridge-config`
 - `nvl-auth-identity-bridge-migrations`
 - `nvl-auth-identity-bridge-skills`
-- `nvl-auth-identity-bridge-views`
 
 ## Configuration
 
@@ -48,14 +47,14 @@ That group copies the full skill tree to `.agents/skills`. Avoid force-overwriti
 php artisan vendor:publish --tag=nvl-auth-identity-bridge-config --no-interaction
 ```
 
-The group publishes both `config/nvl-auth-identity-bridge.php` (the disabled-by-default wrapper and migration switch) and `config/identity.php` (the connection, immutable named consumer definitions and service targets). Configure `identity.connection`, trusted consumers, native user mappings and supported shared locks before enabling the wrapper. Keep consumer bindings and credentials private; never store closures in cacheable configuration. Rebuild configuration caches and restart long-lived workers after reviewed changes.
+The group publishes `config/identity.php` (master switch, provider origin, default OIDC client, per-host `consumers`, `local_logout_overrides`, `sync_fields`, permission manifest `sources`, M2M `resource`/`services`, webhook secrets, and `migrations.enabled`). Keep client and webhook secrets in environment variables; never store closures in cacheable configuration. Rebuild configuration caches and restart long-lived workers after reviewed changes.
 
 ## Migrations
 
 Choose exactly one migration owner before the first migration:
 
 - **Vendor-loaded:** enable the package migration loader and run ordinary `php artisan migrate --no-interaction` after reviewing storage and bindings.
-- **Published:** publish the tagged files, disable `nvl-auth-identity-bridge.migrations.enabled` before migrating, then review and edit the application-owned copies before their first execution.
+- **Published:** publish the tagged files, disable `identity.migrations.enabled` before migrating, then review and edit the application-owned copies before their first execution.
 
 ```sh
 php artisan vendor:publish --tag=nvl-auth-identity-bridge-migrations --no-interaction
@@ -63,15 +62,16 @@ php artisan vendor:publish --tag=nvl-auth-identity-bridge-migrations --no-intera
 
 Publish migrations once during initial setup. Laravel retimestamps published migrations; publishing again can create duplicate dated copies even without `--force`. Update config or skills with their separate tags, and avoid a blanket `--provider` publication after migration setup. Do not run both vendor and host migration copies. Keep applied history intact; evolve an installed schema with a new reviewed host migration. Preserve required keys, unique constraints, indexes, and transaction connection.
 
-Configure `identity.connection` before migration; it must be null or the application default connection, because identity fences and host writes share one transaction. The retained `identity_*` schema and migration names are fixed; this package exposes no table-remapping API. The vendor loader runs only while the wrapper is enabled and `nvl-auth-identity-bridge.migrations.enabled` is true. With host-published migrations keep vendor loading disabled. Review existing storage and native user mappings before admitting traffic; publication does not grant authorization.
+This bridge creates zero extra database tables: its single migration (`2026_12_09_000001_nvl_auth_identity_bridge_user_columns.php`) adds five nullable `identity_*` columns onto `config('identity.users_table', 'users')`. Vendor migration loading is controlled by `identity.migrations.enabled` (defaults to true); set it to false if you publish and manage the migration in your application. Add the `HasIdentity` trait and `array`/`datetime` casts to your `User` model.
 
 ## Artisan operations
 
 These commands are registered by Composer-discovered package providers. Feature-gated commands require the corresponding enabled adapter/runtime. Read each installed command’s `--help` before supplying operation options:
 
 - `php artisan nvl:auth-identity-bridge:doctor --help`
-- `php artisan identity:users-import --help`
-- `php artisan identity:users-reconcile --help`
+- `php artisan identity:import --help`
+- `php artisan identity:sync-permissions --help`
+- `php artisan identity:sync --help`
 
 ## Verify the consumer
 

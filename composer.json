@@ -1,36 +1,23 @@
 {
     "name": "nvl/auth-identity-bridge",
-    "description": "Standalone Laravel bridge for Identity Platform OIDC, native users, authorization, synchronization and service targets.",
+    "description": "Lean, zero-table Laravel bridge for Identity Platform OIDC, authorization, Consumer v1 APIs, 2-way user sync, permission manifests, webhooks, and M2M service auth.",
     "type": "library",
     "license": "proprietary",
     "require": {
         "php": "^8.4",
-        "ext-ctype": "*",
-        "ext-filter": "*",
         "ext-json": "*",
         "ext-mbstring": "*",
-        "ext-openssl": "*",
-        "ext-session": "*",
         "ext-sodium": "*",
-        "facile-it/php-jose-verifier": "^1.0",
-        "facile-it/php-openid-client": "^1.0",
-        "firebase/php-jwt": "^7.2.1",
-        "guzzlehttp/guzzle": "^7.9",
-        "guzzlehttp/psr7": "^2.7",
         "laravel/framework": "^13.30",
-        "league/uri": "^7.5.1",
         "nesbot/carbon": "^3.8.4",
-        "psr/container": "^1.1.1 || ^2.0.1",
-        "psr/http-client": "^1.0",
-        "psr/http-message": "^1.1 || ^2.0",
         "symfony/http-foundation": "^7.4.23 || ^8.1.11"
     },
     "require-dev": {
+        "larastan/larastan": "^3.10",
         "laravel/pint": "^1.27",
         "orchestra/testbench": "^11.0",
-        "phpunit/phpunit": "^12.5",
         "pestphp/pest": "^4.0",
-        "larastan/larastan": "^3.10"
+        "phpunit/phpunit": "^12.5"
     },
     "autoload": {
         "psr-4": {
@@ -40,16 +27,16 @@
     "autoload-dev": {
         "psr-4": {
             "IdentityPlatform\\Laravel\\Tests\\": "tests/"
-        },
-        "exclude-from-classmap": [
-            "tests/Support/AppAdapterFixture.php"
-        ]
+        }
     },
     "extra": {
         "laravel": {
             "providers": [
                 "IdentityPlatform\\Laravel\\Providers\\AuthIdentityBridgeServiceProvider"
-            ]
+            ],
+            "aliases": {
+                "Identity": "IdentityPlatform\\Laravel\\Facades\\Identity"
+            }
         },
         "branch-alias": {
             "dev-main": "8.x-dev"
@@ -58,8 +45,10 @@
     "scripts": {
         "test": "pest --configuration=phpunit.xml.dist --test-directory=tests --compact",
         "format:check": "pint --test",
+        "analyse": "phpstan analyse --configuration=phpstan.neon.dist",
         "verify": [
             "@format:check",
+            "@analyse",
             "@test"
         ],
         "format": "pint --format agent",
@@ -68,7 +57,7 @@
     "config": {
         "sort-packages": true,
         "allow-plugins": {
-            "php-http/discovery": false
+            "pestphp/pest-plugin": true
         }
     },
     "archive": {
@@ -83,7 +72,6 @@
             "/vendor",
             "/.temp",
             "/phpstan.neon*",
-            "/stubs",
             "/.DS_Store",
             "/**/.DS_Store"
         ]

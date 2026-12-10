@@ -1,4 +1,4 @@
 interface:
   display_name: "NVL Auth Identity Bridge"
-  short_description: "Integrate Laravel with Identity Platform safely"
-  default_prompt: "Use $nvl-auth-identity-bridge to integrate this Laravel consumer."
+  short_description: "Zero-table Laravel Identity Platform OIDC, authz and M2M bridge"
+  default_prompt: "Use $nvl-auth-identity-bridge to integrate or audit Identity Platform OIDC login, explicit identity.* authorization, Consumer v1 mutations, user sync, webhooks, and M2M service auth."

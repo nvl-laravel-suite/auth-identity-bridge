@@ -1,30 +1,34 @@
-# Identity bridge notifications
+# Auth Identity Bridge events
 
-The bridge publishes local Laravel notifications for authentication lifecycle and profile convergence. The machine-readable [event catalog](../resources/event-catalog.json) records the existing classes and payloads. Catalog `schema_version: 1` versions the catalog format; these retained notification classes have no `schemaVersion` field or method and do not implement the optional NVL Core domain-event contract.
+`nvl/auth-identity-bridge` dispatches one readonly Laravel integration event when a verified, HMAC-SHA256-signed Identity Platform delivery webhook arrives at `POST /identity/events`. The machine-readable contract lives in [event-catalog.json](../resources/event-catalog.json).
 
-## Immutable lifecycle notifications
+## `IdentityPlatform\Laravel\Events\IdentityEventReceived`
 
-These four `IdentityPlatform\Laravel\Events` classes are readonly payloads. Their public constructor fields are their complete payloads:
+- **Producer:** `IdentityPlatform\Laravel\Http\Controllers\IdentityWebhookController::events()`
+- **Fields:**
+  - `string $type`: Event type reported by Identity Platform (`profile.invalidated`, `invitation.accepted`, `grant.revoked`, `client.grants_revoked`, etc.).
+  - `array $payload`: Verified JSON payload decoded directly from the signed raw request body.
+- **Built-in listener:** `IdentityPlatform\Laravel\Listeners\HandleIdentityWebhookSync` listens automatically when `config('identity.webhook_auto_sync', true)` is enabled to reconcile linked users and revoke database sessions on grant revocation.
+- **Replay & deduplication:** Signatures are verified with `X-Identity-Event-Id`, `X-Identity-Timestamp` (±300s), and `X-Identity-Signature: v1=<hmac-sha256>` (with optional `webhook_previous_secret` rotation), then deduplicated in Laravel Cache for 24 hours.
 
-| Class | Fields | Producer transition |
-| --- | --- | --- |
-| `AuthenticatedSessionEstablished` | `consumer: string`, `actorSubject: string`, `contextVersion: int` | A verified browser session is established. |
-| `ContextSelected` | `consumer: string`, `actorSubject: string`, `organizationId: ?string`, `roleId: ?string`, `contextVersion: int` | A session's organization/role context changes. |
-| `DelegationStateChanged` | `consumer: string`, `actorSubject: string`, `effectiveSubject: ?string`, `status: string`, `contextVersion: int`, `expiresAt: ?string` | Delegation becomes `pending`, `active` or `stopped`. |
-| `LocalSessionEnded` | `consumer: string`, `actorSubject: string`, `contextVersion: int` | The owned local session ends, including local directory and delegation teardown paths. |
+```php
+<?php
 
-`Events\LifecycleNotifications` is the internal dispatcher, not a notification. It captures the graph's Laravel dispatcher and payload, then registers a callback on the supplied model connection's outer commit. With no active transaction it dispatches immediately. A rollback discards the corresponding pending callback. Listener exceptions are caught so optional observation cannot undo or replay the committed authentication/security transition.
+declare(strict_types=1);
 
-These notifications contain identifiers and transition facts. They omit credentials, browser tokens, session/vault identifiers, raw decisions and private reasons. Their `contextVersion` describes the observed transition; it is not current authorization, a write fence or permission to impersonate. An actor remains the operator when `effectiveSubject` describes a delegated subject.
+namespace App\Listeners;
 
-## Profile convergence hook
+use IdentityPlatform\Laravel\Events\IdentityEventReceived;
+use Illuminate\Support\Facades\Log;
 
-`IdentityPlatform\Laravel\Sync\ProfileSynchronized` is the established application hook with `user: IdentityPlatform\Laravel\Models\IdentityUser` and `created: bool`. It uses Laravel `Dispatchable`, `SerializesModels` and `ShouldDispatchAfterCommit`. JIT synchronization emits it after verified UserInfo projection; versioned native application emits it after the projection connection commits. An already applied unchanged or stale snapshot returns without a new application notification. JIT observations may repeat for later authenticated refreshes.
-
-This hook carries a projection model and differs from the scalar lifecycle payloads. Treat profile attributes as personal data. Queued model serialization/restoration follows Laravel's model behavior and can observe later persisted state; it is not an immutable authorization snapshot. Listener failures follow normal Laravel dispatch/queue behavior rather than the lifecycle dispatcher's best-effort containment. Keep host side effects idempotent and use fresh authorized reads for decisions.
-
-## Host listeners and delivery
-
-Register listeners or `Event::fake([...])` with the exact notification class. The bridge provides no compatibility aliases, durable notification outbox, retry ledger or exactly-once delivery guarantee. A process exit after database commit can lose local callbacks; separate transitions and requests can produce multiple observations. Hosts own listener retry, privacy, queue and transport policy. Keep listener payloads out of public feeds unless the host deliberately constructs an authorized safe representation.
-
-Signed provider callbacks are a separate inbound protocol documented in [user synchronization](user-synchronization.md). They invalidate local knowledge and schedule authorized current reads; the local notifications above neither replace signed verification nor grant account association or permission authority.
+final class AuditIdentityWebhook
+{
+    public function handle(IdentityEventReceived $event): void
+    {
+        Log::info('Identity Platform webhook received', [
+            'type' => $event->type,
+            'subject' => $event->payload['subject'] ?? null,
+        ]);
+    }
+}
+```

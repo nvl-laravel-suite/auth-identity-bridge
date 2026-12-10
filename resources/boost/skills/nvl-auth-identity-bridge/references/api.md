@@ -6,361 +6,375 @@ Search for the relevant fully qualified service or contract and read only its ma
 
 ## Symbols
 
-- `IdentityPlatform\Laravel\ApplicationContext\ApplicationContextManager`
-- `IdentityPlatform\Laravel\ApplicationContext\ApplicationContextRegistry`
-- `IdentityPlatform\Laravel\Auth\BrowserLifecycle`
-- `IdentityPlatform\Laravel\Auth\ContextsViewRenderer`
-- `IdentityPlatform\Laravel\Authorization\AbilityRegistry`
-- `IdentityPlatform\Laravel\Authorization\IdentityAccess`
-- `IdentityPlatform\Laravel\Authorization\OrdinaryActionRunner`
-- `IdentityPlatform\Laravel\Consumer\CommandJournal`
-- `IdentityPlatform\Laravel\Consumer\ConsumerClient`
-- `IdentityPlatform\Laravel\Consumer\InvitationRecord`
-- `IdentityPlatform\Laravel\Consumer\ManagedOperations`
-- `IdentityPlatform\Laravel\Delegation\DelegatedActionRunner`
+- `IdentityPlatform\Laravel\Concerns\HasIdentity`
+- `IdentityPlatform\Laravel\Events\IdentityEventReceived`
 - `IdentityPlatform\Laravel\Facades\Identity`
-- `IdentityPlatform\Laravel\Identity`
-- `IdentityPlatform\Laravel\Services\ServiceTokenClient`
-- `IdentityPlatform\Laravel\Services\ServiceTokenManager`
-- `IdentityPlatform\Laravel\Support\ConsumerGraph`
-- `IdentityPlatform\Laravel\Sync\ImportRunner`
-- `IdentityPlatform\Laravel\Sync\UserImportSourceRegistry`
-- `IdentityPlatform\Laravel\Sync\UserSyncManager`
-- `IdentityPlatform\Laravel\Users\NativeUserFactory`
-- `IdentityPlatform\Laravel\Users\NativeUserMapper`
+- `IdentityPlatform\Laravel\IdentityAccess`
+- `IdentityPlatform\Laravel\IdentityClient`
+- `IdentityPlatform\Laravel\IdentityPermissionCatalog`
+- `IdentityPlatform\Laravel\IdentityServiceAuth`
+- `IdentityPlatform\Laravel\IdentityUserSync`
+- `IdentityPlatform\Laravel\Routes\IdentityRoutes`
 
-## IdentityPlatform\Laravel\ApplicationContext\ApplicationContextManager
+## IdentityPlatform\Laravel\Concerns\HasIdentity
 
 ```text
-final class IdentityPlatform\Laravel\ApplicationContext\ApplicationContextManager
-public function __construct(IdentityPlatform\Laravel\Auth\SessionManager $sessions, IdentityPlatform\Laravel\Repositories\SessionRepository $rows, IdentityPlatform\Laravel\Delegation\OverlayRepository $overlays, IdentityPlatform\Laravel\Support\IdentityConfig $config, IdentityPlatform\Laravel\ApplicationContext\ApplicationContextRegistry $registry, IdentityPlatform\Laravel\Support\ConsumerGraph $graph, IdentityPlatform\Laravel\Auth\BrowserCommand $commands): mixed
-public function assertEligible(Illuminate\Http\Request $request, IdentityPlatform\Laravel\Authorization\Principal $principal): IdentityPlatform\Laravel\ApplicationContext\ApplicationContextDescriptor
-public function clear(Illuminate\Http\Request $request): void
-public function current(Illuminate\Http\Request $request): ?IdentityPlatform\Laravel\ApplicationContext\ApplicationContextDescriptor
-public function forSource(IdentityPlatform\Laravel\Models\IdentitySession $row): ?IdentityPlatform\Laravel\ApplicationContext\ApplicationContextDescriptor
-public function list(Illuminate\Http\Request $request, string $kind): array
-@return list<ApplicationContextDescriptor>
-resolved @return list<IdentityPlatform\Laravel\ApplicationContext\ApplicationContextDescriptor>
-public function select(Illuminate\Http\Request $request): IdentityPlatform\Laravel\ApplicationContext\ApplicationContextDescriptor
+trait IdentityPlatform\Laravel\Concerns\HasIdentity
+public function hasIdentityPermission(string|array $permissions): bool
+@param (string | list<string>) $permissions
+public function hasIdentityRole(string|array $roles): bool
+@param (string | list<string>) $roles
+public function identityPermissions(): array
+@return list<string>
+public function identityRoles(): array
+@return list<string>
+public function isIdentityAdmin(): bool
+public function isIdentityStaff(): bool
 ```
 
-## IdentityPlatform\Laravel\ApplicationContext\ApplicationContextRegistry
+## IdentityPlatform\Laravel\Events\IdentityEventReceived
 
 ```text
-final class IdentityPlatform\Laravel\ApplicationContext\ApplicationContextRegistry
-public function provider(string $consumer, string $kind): string
-@return class-string<ApplicationContextProvider>
-resolved @return class-string<IdentityPlatform\Laravel\ApplicationContext\ApplicationContextProvider>
-public function register(string $consumer, string $kind, string $provider): void
-@param string $provider
-```
-
-## IdentityPlatform\Laravel\Auth\BrowserLifecycle
-
-```text
-final class IdentityPlatform\Laravel\Auth\BrowserLifecycle
-public function __construct(IdentityPlatform\Laravel\Auth\SessionManager $sessions, IdentityPlatform\Laravel\Support\IdentityConfig $config, IdentityPlatform\Laravel\Auth\PostContextDestinationResolver $destinations, IdentityPlatform\Laravel\Auth\AuthStatePresenter $presenter, IdentityPlatform\Laravel\Auth\BrowserCommand $commands): mixed
-public function centralSignOut(Illuminate\Http\Request $request): string
-public function completeSignIn(Illuminate\Http\Request $request): string
-public function discoverContexts(Illuminate\Http\Request $request): array
-@return array{contexts: list<ContextOption>, contextVersion: int}
-resolved @return array{contexts: list<array{selection: array{organizationId?: string, roleId?: string}, applicationName: string, organizationName: (string | null), roleName: (string | null)}>, contextVersion: int}
-public function finishLogout(Illuminate\Http\Request $request): void
-public function logoutResponse(Illuminate\Http\Request $request, bool $central=false, ?string $redirectTo=null): Symfony\Component\HttpFoundation\Response
-public function navigationResponse(Illuminate\Http\Request $request, string $url, int $status=303): Symfony\Component\HttpFoundation\Response
-public function selectContext(Illuminate\Http\Request $request): IdentityPlatform\Laravel\Auth\BrowserDestination
-public function selectSingleContext(Illuminate\Http\Request $request, ?array $discovered=null): ?IdentityPlatform\Laravel\Auth\BrowserDestination
-@param (array{contexts: list<ContextOption>, contextVersion: int} | null) $discovered
-resolved @param (array{contexts: list<array{selection: array{organizationId?: string, roleId?: string}, applicationName: string, organizationName: (string | null), roleName: (string | null)}>, contextVersion: int} | null) $discovered
-public function signOut(Illuminate\Http\Request $request): void
-public function startSignIn(Illuminate\Http\Request $request, mixed $returnPath="/", bool $resource=false): string
-public function state(): IdentityPlatform\Laravel\Auth\AuthStateView
-```
-
-## IdentityPlatform\Laravel\Auth\ContextsViewRenderer
-
-```text
-interface IdentityPlatform\Laravel\Auth\ContextsViewRenderer
-public abstract function render(Illuminate\Http\Request $request, array $contexts): Symfony\Component\HttpFoundation\Response
-@param array{contexts: list<ContextOption>, contextVersion: int} $contexts
-resolved @param array{contexts: list<array{selection: array{organizationId?: string, roleId?: string}, applicationName: string, organizationName: (string | null), roleName: (string | null)}>, contextVersion: int} $contexts
-```
-
-## IdentityPlatform\Laravel\Authorization\AbilityRegistry
-
-```text
-final class IdentityPlatform\Laravel\Authorization\AbilityRegistry
-public function family(string $prefix): self
-public function map(string $ability, string $permission, string $policy, string $method): self
-@param class-string $policy
-public function mapping(string $ability): ?array
-@return (Mapping | null)
-resolved @return (array{permission: string, policy: class-string, method: string} | null)
-public function owns(string $ability): bool
-```
-
-## IdentityPlatform\Laravel\Authorization\IdentityAccess
-
-```text
-class IdentityPlatform\Laravel\Authorization\IdentityAccess
-public function __construct(IdentityPlatform\Laravel\Support\ConsumerGraph $graph, Illuminate\Http\Request $request, IdentityPlatform\Laravel\Auth\SessionManager $sessions, IdentityPlatform\Laravel\Sync\UserProjectionRepository $projections, IdentityPlatform\Laravel\Users\IdentityUserResolver $resolver, IdentityPlatform\Laravel\Delegation\OverlayRepository $overlays): mixed
-public function actor(): ?Illuminate\Contracts\Auth\Authenticatable
-public function assertFreshContext(): IdentityPlatform\Laravel\Authorization\Principal
-public function assertOwner(Illuminate\Contracts\Auth\Authenticatable $owner): void
-public function contextVersion(): ?int
-public function currentDecisionView(): IdentityPlatform\Laravel\Authorization\CurrentDecisionView
-public function hasPermission(string $permission, bool $fresh=false): bool
-public function hasSelectedRole(string $role, bool $fresh=false): bool
-public function isImpersonating(): bool
-public function organizationId(): ?string
-public function principal(bool $fresh=false): IdentityPlatform\Laravel\Authorization\Principal
-public function projection(): ?IdentityPlatform\Laravel\Models\IdentityUser
-public function setRequest(Illuminate\Http\Request $request): void
-public function user(): ?Illuminate\Contracts\Auth\Authenticatable
-```
-
-## IdentityPlatform\Laravel\Authorization\OrdinaryActionRunner
-
-```text
-class IdentityPlatform\Laravel\Authorization\OrdinaryActionRunner
-public function __construct(IdentityPlatform\Laravel\Auth\SessionManager $sessions, IdentityPlatform\Laravel\Repositories\SessionRepository $rows, IdentityPlatform\Laravel\Delegation\OverlayRepository $overlays, IdentityPlatform\Laravel\Support\IdentityConfig $config): mixed
-public function run(Illuminate\Http\Request $request, Closure $lockResource, Closure $mutate): mixed
-@template TResource
-@template TResult
-@param Closure(): TResource $lockResource
-@param Closure(TResource, Principal): TResult $mutate
-resolved @param Closure(TResource, IdentityPlatform\Laravel\Authorization\Principal): TResult $mutate
-@return TResult
-template IdentityPlatform\Laravel\Authorization\OrdinaryActionRunner::TResource
-template IdentityPlatform\Laravel\Authorization\OrdinaryActionRunner::TResult
-```
-
-## IdentityPlatform\Laravel\Consumer\CommandJournal
-
-```text
-class IdentityPlatform\Laravel\Consumer\CommandJournal
-public function __construct(IdentityPlatform\Laravel\Support\IdentityConfig $config, IdentityPlatform\Laravel\Sync\UserSyncManager $sync, IdentityPlatform\Laravel\Sync\UserSyncWorkRepository $work): mixed
-public function committed(array $reference, array $receipt): IdentityPlatform\Laravel\Consumer\ConsumerCommand
-@param array<array-key, mixed> $reference
-@param array<array-key, mixed> $receipt
-public function forActor(IdentityPlatform\Laravel\Models\IdentitySession $actor, string $key): array
-@return CommandReference
-resolved @return array{contract: 'platform-consumer-command-reference.v1', bindingHash: string, issuer: string, applicationId: string, clientId: string, localSessionId: non-empty-string, subject: non-empty-string, centralSessionId: non-empty-string, organizationId: (non-empty-string | null), roleId: (non-empty-string | null), contextVersion: int<0, max>, operation: ('users.profile.update' | 'users.metadata.update'), userId: non-empty-string, expectedVersion: positive-int, idempotencyKey: non-empty-string, changedFields: non-empty-list<non-empty-string>}
-public function original(array $reference): IdentityPlatform\Laravel\Consumer\ConsumerCommand
-@param array<array-key, mixed> $reference
-public function pendingRefreshIds(int $limit=100): array
-@return array<array-key, mixed>
-public function refresh(string $id, bool $process=true): string
-public function retain(array $reference): IdentityPlatform\Laravel\Consumer\ConsumerCommand
-@param array<array-key, mixed> $reference
-public function state(array $reference, string $state): void
-@param array<array-key, mixed> $reference
-public function validate(array $reference): void
-@param array<array-key, mixed> $reference
-@phpstan-assert CommandReference $reference
-resolved @phpstan-assert array{contract: 'platform-consumer-command-reference.v1', bindingHash: string, issuer: string, applicationId: string, clientId: string, localSessionId: non-empty-string, subject: non-empty-string, centralSessionId: non-empty-string, organizationId: (non-empty-string | null), roleId: (non-empty-string | null), contextVersion: int<0, max>, operation: ('users.profile.update' | 'users.metadata.update'), userId: non-empty-string, expectedVersion: positive-int, idempotencyKey: non-empty-string, changedFields: non-empty-list<non-empty-string>} $reference
-```
-
-## IdentityPlatform\Laravel\Consumer\ConsumerClient
-
-```text
-class IdentityPlatform\Laravel\Consumer\ConsumerClient
-public function __construct(IdentityPlatform\Laravel\Auth\SessionManager $sessions, IdentityPlatform\Laravel\Repositories\SessionRepository $rows, IdentityPlatform\Laravel\Support\IdentityVault $vault, IdentityPlatform\Laravel\Support\IdentityConfig $config, IdentityPlatform\Laravel\Support\IdentityHttp $http, IdentityPlatform\Laravel\Delegation\OverlayRepository $overlays, IdentityPlatform\Laravel\Consumer\CommandJournal $commands): mixed
-public function call(Illuminate\Http\Request $request, string $operation, #[SensitiveParameter()] array $input=[]): array
-@param array<array-key, mixed> $input
-@return array<array-key, mixed>
-public function operationStatus(Illuminate\Http\Request $request, array $reference): IdentityPlatform\Laravel\Consumer\ManagedCommandResult
-@param array<array-key, mixed> $reference
-public function readInvitation(string $id, ?Illuminate\Http\Request $request=null): IdentityPlatform\Laravel\Consumer\InvitationRecord
-public function readMetadata(Illuminate\Http\Request $request, array $input): IdentityPlatform\Laravel\Consumer\ManagedReadResult
-@param array<array-key, mixed> $input
-public function readProfile(Illuminate\Http\Request $request, array $input): IdentityPlatform\Laravel\Consumer\ManagedReadResult
-@param array<array-key, mixed> $input
-public function report(#[SensitiveParameter()] array $receipt, string $outcome, ?string $resultCode=null): array
-@param array<array-key, mixed> $receipt
-@return array<array-key, mixed>
-public function updateMetadata(Illuminate\Http\Request $request, #[SensitiveParameter()] array $input): IdentityPlatform\Laravel\Consumer\ManagedCommandResult
-@param array<array-key, mixed> $input
-public function updateProfile(Illuminate\Http\Request $request, #[SensitiveParameter()] array $input): IdentityPlatform\Laravel\Consumer\ManagedCommandResult
-@param array<array-key, mixed> $input
-```
-
-## IdentityPlatform\Laravel\Consumer\InvitationRecord
-
-```text
-final readonly class IdentityPlatform\Laravel\Consumer\InvitationRecord implements JsonSerializable
-public function __construct(string $id, string $email, string $applicationId, ?string $applicationName, ?string $organizationId, ?string $organizationName, ?string $membershipRole, array $roles, array $metadata, int $version, string $status, string $createdAt, string $expiresAt, ?string $acceptedSubjectId=null): mixed
-@param non-empty-string $id
-@param non-empty-string $email
-@param non-empty-string $applicationId
-@param (non-empty-string | null) $organizationId
-@param ('owner' | 'admin' | 'member' | null) $membershipRole
-@param list<InvitationRole> $roles
-resolved @param list<array{id: non-empty-string, name: string}> $roles
-@param array<string, (bool | float | int | string | null)> $metadata
-@param positive-int $version
-@param ('pending' | 'accepted' | 'revoked' | 'expired') $status
-@param non-empty-string $createdAt
-@param non-empty-string $expiresAt
-@param (non-empty-string | null) $acceptedSubjectId
-public static function fromArray(array $data): self
-@param array<array-key, mixed> $data
-public function jsonSerialize(): array
-@return InvitationArray
-resolved @return array{id: non-empty-string, email: non-empty-string, applicationId: non-empty-string, applicationName: (string | null), organizationId: (non-empty-string | null), organizationName: (string | null), membershipRole: ('owner' | 'admin' | 'member' | null), roles: list<array{id: non-empty-string, name: string}>, metadata: array<string, (bool | float | int | string | null)>, version: positive-int, status: ('pending' | 'accepted' | 'revoked' | 'expired'), createdAt: non-empty-string, expiresAt: non-empty-string, acceptedSubjectId: (non-empty-string | null)}
-public function toArray(): array
-@return InvitationArray
-resolved @return array{id: non-empty-string, email: non-empty-string, applicationId: non-empty-string, applicationName: (string | null), organizationId: (non-empty-string | null), organizationName: (string | null), membershipRole: ('owner' | 'admin' | 'member' | null), roles: list<array{id: non-empty-string, name: string}>, metadata: array<string, (bool | float | int | string | null)>, version: positive-int, status: ('pending' | 'accepted' | 'revoked' | 'expired'), createdAt: non-empty-string, expiresAt: non-empty-string, acceptedSubjectId: (non-empty-string | null)}
-public readonly ?string $acceptedSubjectId
-@param (non-empty-string | null) $acceptedSubjectId
-public readonly string $applicationId
-@param non-empty-string $applicationId
-public readonly ?string $applicationName
-public readonly string $createdAt
-@param non-empty-string $createdAt
-public readonly string $email
-@param non-empty-string $email
-public readonly string $expiresAt
-@param non-empty-string $expiresAt
-public readonly string $id
-@param non-empty-string $id
-public readonly ?string $membershipRole
-@param ('owner' | 'admin' | 'member' | null) $membershipRole
-public readonly array $metadata
-@param array<string, (bool | float | int | string | null)> $metadata
-public readonly ?string $organizationId
-@param (non-empty-string | null) $organizationId
-public readonly ?string $organizationName
-public readonly array $roles
-@param list<InvitationRole> $roles
-resolved @param list<array{id: non-empty-string, name: string}> $roles
-public readonly string $status
-@param ('pending' | 'accepted' | 'revoked' | 'expired') $status
-public readonly int $version
-@param positive-int $version
-```
-
-## IdentityPlatform\Laravel\Consumer\ManagedOperations
-
-```text
-trait IdentityPlatform\Laravel\Consumer\ManagedOperations
-public function operationStatus(Illuminate\Http\Request $request, array $reference): IdentityPlatform\Laravel\Consumer\ManagedCommandResult
-@param array<array-key, mixed> $reference
-public function readMetadata(Illuminate\Http\Request $request, array $input): IdentityPlatform\Laravel\Consumer\ManagedReadResult
-@param array<array-key, mixed> $input
-public function readProfile(Illuminate\Http\Request $request, array $input): IdentityPlatform\Laravel\Consumer\ManagedReadResult
-@param array<array-key, mixed> $input
-public function updateMetadata(Illuminate\Http\Request $request, #[SensitiveParameter()] array $input): IdentityPlatform\Laravel\Consumer\ManagedCommandResult
-@param array<array-key, mixed> $input
-public function updateProfile(Illuminate\Http\Request $request, #[SensitiveParameter()] array $input): IdentityPlatform\Laravel\Consumer\ManagedCommandResult
-@param array<array-key, mixed> $input
-```
-
-## IdentityPlatform\Laravel\Delegation\DelegatedActionRunner
-
-```text
-class IdentityPlatform\Laravel\Delegation\DelegatedActionRunner
-public function __construct(IdentityPlatform\Laravel\Delegation\DelegationManager $delegations, IdentityPlatform\Laravel\Auth\SessionManager $sessions, IdentityPlatform\Laravel\Delegation\OverlayRepository $overlays, IdentityPlatform\Laravel\Delegation\DelegatedActionRepository $actions, IdentityPlatform\Laravel\Consumer\ConsumerClient $client, IdentityPlatform\Laravel\Support\IdentityVault $vault, IdentityPlatform\Laravel\Support\IdentityConfig $config): mixed
-public function run(Illuminate\Http\Request $request, string $operation, string $resourceType, string $resourceId, array $command, string $idempotencyKey, Closure $lockResource, Closure $mutate): array
-@param array<array-key, mixed> $command
-@param Closure(): mixed $lockResource
-@param Closure(mixed): mixed $mutate
-@return array<array-key, mixed>
+final readonly class IdentityPlatform\Laravel\Events\IdentityEventReceived
+public function __construct(string $type, array $payload): mixed
+@param array<string, mixed> $payload
+public readonly array $payload
+@param array<string, mixed> $payload
+public readonly string $type
 ```
 
 ## IdentityPlatform\Laravel\Facades\Identity
 
 ```text
-class IdentityPlatform\Laravel\Facades\Identity extends Illuminate\Support\Facades\Facade
-@mixin IdentityAccess
-resolved @mixin IdentityPlatform\Laravel\Authorization\IdentityAccess
-public static function browser(): IdentityPlatform\Laravel\Auth\BrowserLifecycle
-public static function consumer(string $name, ?Illuminate\Http\Request $request=null): IdentityPlatform\Laravel\Support\ConsumerGraph
+final class IdentityPlatform\Laravel\Facades\Identity extends Illuminate\Support\Facades\Facade
+@method static IdentityAccess access()
+resolved @method static IdentityPlatform\Laravel\IdentityAccess access()
+@method static (array{applications: string, profile: string, security: string, sessions: string} | null) accountUrls()
+@method static (array{people: string, applications: string, audit: string} | null) adminUrls()
+@method static array{name: string, application_id: string, client_id: string, client_secret: string, redirect_uri: string, logout_redirect_uri: string, post_login_route: string, login_route: string} consumer(?\Illuminate\Http\Request $request = null)
+resolved @method static array{name: string, application_id: string, client_id: string, client_secret: string, redirect_uri: string, logout_redirect_uri: string, post_login_route: string, login_route: string} consumer(?Illuminate\Http\Request $request = null)
+@method static array<string, mixed> consumerApi(string $endpoint, array<string, mixed> $input = [], ?string $accessToken = null, ?string $organizationId = null, ?string $roleId = null, ?string $consumerName = null)
+@method static array{name: string, application_id: string, client_id: string, client_secret: string, redirect_uri: string, logout_redirect_uri: string, post_login_route: string, login_route: string} consumerByName(string $name = 'default')
+@method static array<string, mixed> consumerOutcomeApi(string $endpoint, array<string, mixed> $input)
+@method static array<string, mixed> createInvitation(array<string, mixed> $input, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> createServiceInvitation(string $service, array<string, mixed> $input, list<string> $scopes = [])
+@method static array<string, mixed> getMetadata(string $userId, ?string $accessToken = null)
+@method static array<string, mixed> getProfile(string $userId, ?string $accessToken = null)
+@method static array<string, mixed> importUsers(list<array<string, mixed>> $users)
+@method static bool isEnabled()
+@method static bool isEnabledForRequest(\Illuminate\Http\Request $request)
+resolved @method static bool isEnabledForRequest(Illuminate\Http\Request $request)
+@method static array<string, mixed> listInvitations(array<string, mixed> $input = [], ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> listRoles(array<string, mixed> $input = [], ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> listSyncProfiles(?string $cursor = null, int $limit = 100)
+@method static \Generator<int, array<string, mixed>> paginateConsumer(string $endpoint, array<string, mixed> $input = [], ?string $accessToken = null)
+resolved @method static Generator<int, array<string, mixed>> paginateConsumer(string $endpoint, array<string, mixed> $input = [], ?string $accessToken = null)
+@method static array<string, mixed> permissionOptions(array<string, mixed> $input = [], ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> queryUsers(array<string, mixed> $input = [], ?string $accessToken = null)
+@method static array<string, mixed> readAccess(string $userId, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> readInvitation(string $invitationId, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> readServiceInvitation(string $service, string $invitationId, list<string> $scopes = [])
+@method static array<string, mixed> readSyncProfile(string $subject)
+@method static array<string, mixed> readSyncProfiles((string | list<string>) $subjects)
+@method static array<string, mixed> readUser(string $userId, ?string $accessToken = null)
+@method static array<string, mixed> requestUserEmailChange(string $userId, string $newEmail, int $expectedVersion, string $reason, ?string $returnTo = null, ?string $idempotencyKey = null, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> resendInvitation(string $invitationId, int $expectedVersion, ?string $idempotencyKey = null, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> revokeInvitation(string $invitationId, int $expectedVersion, ?string $idempotencyKey = null, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> roleOptions(array<string, mixed> $input = [], ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> saveAccess(array<string, mixed> $input, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> saveRole(array<string, mixed> $input, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> selfRead(?string $accessToken = null)
+@method static array<string, mixed> selfUpdateProfile(array<string, mixed> $input, ?string $accessToken = null)
+@method static array<string, mixed> sendUserRecovery(string $userId, string $reason, ?string $returnTo = null, ?string $idempotencyKey = null, ?string $accessToken = null, ?string $consumerName = null)
+@method static array<string, mixed> sendUserVerification(string $userId, ?string $reason = null, ?string $returnTo = null, ?string $idempotencyKey = null, ?string $accessToken = null, ?string $consumerName = null)
+@method static PendingRequest service(string $service, list<string> $scopes = [])
+resolved @method static Illuminate\Http\Client\PendingRequest service(string $service, list<string> $scopes = [])
+@method static IdentityUserSync sync()
+resolved @method static IdentityPlatform\Laravel\IdentityUserSync sync()
+@method static array<string, mixed> syncApi(string $operation, array<string, mixed> $payload = [])
+@method static array<string, mixed> syncPermissions(list<array{key: string, description: string, displayName?: ?string, group?: ?string}> $permissions, bool $prune = false, bool $dryRun = false, ?string $consumerName = null)
+@method static array<string, mixed> updateMetadata(string $userId, int $expectedVersion, array<string, mixed> $changes, string $reason, ?string $idempotencyKey = null, ?string $accessToken = null)
+@method static array<string, mixed> updateProfile(string $userId, int $expectedVersion, array<string, mixed> $changes, string $reason, ?string $idempotencyKey = null, ?string $accessToken = null)
 ```
 
-## IdentityPlatform\Laravel\Identity
+## IdentityPlatform\Laravel\IdentityAccess
 
 ```text
-final readonly class IdentityPlatform\Laravel\Identity
-public function __construct(Illuminate\Contracts\Container\Container $app, IdentityPlatform\Laravel\Support\ConsumerRegistry $registry): mixed
-public function browser(): IdentityPlatform\Laravel\Auth\BrowserLifecycle
-public function byBinding(string $binding): IdentityPlatform\Laravel\Support\ConsumerGraph
-public function consumer(string $name, ?Illuminate\Http\Request $request=null): IdentityPlatform\Laravel\Support\ConsumerGraph
+final class IdentityPlatform\Laravel\IdentityAccess
+public function __construct(IdentityPlatform\Laravel\IdentityClient $client): mixed
+public function accessToken(): ?string
+public function authorize(string|array $permissions, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false, bool $fresh=false): void
+@param (string | list<string>) $permissions
+@throws AuthorizationException
+resolved @throws Illuminate\Auth\Access\AuthorizationException
+public function authorizeAdmin(Illuminate\Contracts\Auth\Authenticatable|null|false $user=false, bool $fresh=false): void
+@throws AuthorizationException
+resolved @throws Illuminate\Auth\Access\AuthorizationException
+public function authorizeStaff(Illuminate\Contracts\Auth\Authenticatable|null|false $user=false, bool $fresh=false): void
+@throws AuthorizationException
+resolved @throws Illuminate\Auth\Access\AuthorizationException
+public function expiredSessionResponse(Illuminate\Http\Request $request): ?Symfony\Component\HttpFoundation\Response
+public function hasPermission(string|array $permissions, bool $fresh=false, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false): bool
+@param (string | list<string>) $permissions
+public function hasRole(string|array $roles, bool $fresh=false, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false): bool
+@param (string | list<string>) $roles
+public function isAdmin(Illuminate\Contracts\Auth\Authenticatable|null|false $user=false, bool $fresh=false): bool
+public function isSessionExpired(): bool
+public function isStaff(Illuminate\Contracts\Auth\Authenticatable|null|false $user=false, bool $fresh=false): bool
+public function organizationId(Illuminate\Contracts\Auth\Authenticatable|null|false $user=false): ?string
+public function permissions(bool $fresh=false, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false): array
+@return list<string>
+public function roles(bool $fresh=false, Illuminate\Contracts\Auth\Authenticatable|null|false $user=false): array
+@return list<string>
+public function selectedRoleId(): ?string
+public function snapshot(bool $fresh=false): ?array
+@return (array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int} | null)
+public function storeSnapshot(array $snapshot, array $selection=[], ?Illuminate\Contracts\Auth\Authenticatable $user=null): array
+@param array<string, mixed> $snapshot
+@param array{organizationId?: string, roleId?: string} $selection
+@return array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int}
+public function switchContext(array $selection): array
+@param array{organizationId?: string, roleId?: string} $selection
+@return array{roles: list<string>, permissions: list<string>, organization_id: ?string, role_id: ?string, selection: array<string, string>, expires_at: int}
+public function syncUserColumns(Illuminate\Contracts\Auth\Authenticatable $user, array $normalized): void
+@param array{roles: list<string>, permissions: list<string>, organization_id: ?string} $normalized
 ```
 
-## IdentityPlatform\Laravel\Services\ServiceTokenClient
+## IdentityPlatform\Laravel\IdentityClient
 
 ```text
-final class IdentityPlatform\Laravel\Services\ServiceTokenClient
-public function __construct(IdentityPlatform\Laravel\Support\ServiceTargetContext $config, IdentityPlatform\Laravel\Support\IdentityHttp $http): mixed
-public function reject(#[SensitiveParameter()] string $token, array $scopes=[]): void
-@param array<array-key, mixed> $scopes
-public function request(string $relativePath, array $options=[]): Psr\Http\Message\ResponseInterface
-@param array<array-key, mixed> $options
-public function revoke(#[SensitiveParameter()] string $token): void
-public function token(array $scopes=[]): string
-@param array<array-key, mixed> $scopes
+final class IdentityPlatform\Laravel\IdentityClient
+public function access(): IdentityPlatform\Laravel\IdentityAccess
+public function accountUrls(): ?array
+@return (array{applications: string, profile: string, security: string, sessions: string} | null)
+public function adminUrls(): ?array
+@return (array{people: string, applications: string, audit: string} | null)
+public function applicationId(?Illuminate\Http\Request $request=null): string
+public function authorizationUrl(string $state, string $nonce, string $codeChallenge, ?Illuminate\Http\Request $request=null): string
+public function authorizeDelegatedOperation(array $input, ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function checkDelegation(array $input=[], ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function completeDelegatedOperation(array $input): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function consumer(?Illuminate\Http\Request $request=null): array
+@return array{name: string, application_id: string, client_id: string, client_secret: string, redirect_uri: string, logout_redirect_uri: string, post_login_route: string, login_route: string}
+public function consumerApi(string $endpoint, array $input=[], ?string $accessToken=null, ?string $organizationId=null, ?string $roleId=null, ?string $consumerName=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function consumerByName(string $name="default"): array
+@return array{name: string, application_id: string, client_id: string, client_secret: string, redirect_uri: string, logout_redirect_uri: string, post_login_route: string, login_route: string}
+public function consumerOutcomeApi(string $endpoint, array $input): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function contexts(?string $accessToken=null): array
+@return array<string, mixed>
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function createInvitation(array $input, ?string $accessToken=null, ?string $consumerName=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function createServiceInvitation(string $service, array $input, array $scopes=[]): array
+@param string $service
+@param array<string, mixed> $input
+@param list<string> $scopes
+@return array<string, mixed>
+public function delegatedOperationStatus(array $input): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function delegationOptions(array $input=[], ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function endSessionUrl(?string $idTokenHint=null, ?string $state=null, ?Illuminate\Http\Request $request=null): string
+public function exchangeCode(string $code, string $codeVerifier, ?Illuminate\Http\Request $request=null): array
+@return array{access_token: string, id_token: string, token_type?: string, expires_in?: int, refresh_token?: string}
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function getMetadata(string $userId, ?string $accessToken=null): array
+@return array<string, mixed>
+public function getProfile(string $userId, ?string $accessToken=null): array
+@return array<string, mixed>
+public function http(): Illuminate\Http\Client\PendingRequest
+public function importUsers(array $users): array
+@param list<array<string, mixed>> $users
+@return array<string, mixed>
+public function isEnabled(): bool
+public function isEnabledForRequest(Illuminate\Http\Request $request): bool
+public function issuer(): string
+public function listInvitations(array $input=[], ?string $accessToken=null, ?string $consumerName=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function listRoles(array $input=[], ?string $accessToken=null, ?string $consumerName=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function listSyncProfiles(?string $cursor=null, int $limit=100): array
+@return array<string, mixed>
+public function operationStatus(array $input, ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function origin(): string
+public function paginateConsumer(string $endpoint, array $input=[], ?string $accessToken=null): Generator
+@param array<string, mixed> $input
+@return \Generator<int, array<string, mixed>>
+resolved @return Generator<int, array<string, mixed>>
+public function permissionOptions(array $input=[], ?string $accessToken=null, ?string $consumerName=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function queryUsers(array $input=[], ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function readAccess(string $userId, ?string $accessToken=null, ?string $consumerName=null): array
+@return array<string, mixed>
+public function readInvitation(string $invitationId, ?string $accessToken=null, ?string $consumerName=null): array
+@return array<string, mixed>
+public function readServiceInvitation(string $service, string $invitationId, array $scopes=[]): array
+@param list<string> $scopes
+@return array<string, mixed>
+public function readSyncProfile(string $subject): array
+@return array<string, mixed>
+public function readSyncProfiles(string|array $subjects): array
+@param (string | list<string>) $subjects
+@return array<string, mixed>
+public function readUser(string $userId, ?string $accessToken=null): array
+@return array<string, mixed>
+public function redeemDelegation(array $input, ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function redeemStepUp(array $input, ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function refreshToken(string $refreshToken, ?Illuminate\Http\Request $request=null): array
+@return array{access_token: string, token_type?: string, expires_in?: int, refresh_token?: string, id_token?: string}
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function requestUserEmailChange(string $userId, string $newEmail, int $expectedVersion, string $reason, ?string $returnTo=null, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+@return array<string, mixed>
+public function resendInvitation(string $invitationId, int $expectedVersion, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+@return array<string, mixed>
+public function revokeInvitation(string $invitationId, int $expectedVersion, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+@return array<string, mixed>
+public function roleOptions(array $input=[], ?string $accessToken=null, ?string $consumerName=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function saveAccess(array $input, ?string $accessToken=null, ?string $consumerName=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function saveRole(array $input, ?string $accessToken=null, ?string $consumerName=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function selfRead(?string $accessToken=null): array
+@return array<string, mixed>
+public function selfUpdateProfile(array $input, ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function sendUserRecovery(string $userId, string $reason, ?string $returnTo=null, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+@return array<string, mixed>
+public function sendUserVerification(string $userId, ?string $reason=null, ?string $returnTo=null, ?string $idempotencyKey=null, ?string $accessToken=null, ?string $consumerName=null): array
+@return array<string, mixed>
+public function service(string $service, array $scopes=[]): Illuminate\Http\Client\PendingRequest
+@param list<string> $scopes
+public function snapshot(?string $accessToken=null, array $selection=[]): array
+@param array{organizationId?: string, roleId?: string} $selection
+@return array<string, mixed>
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function startDelegation(array $input, ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function startStepUp(array $input, ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function stopDelegation(array $input=[], ?string $accessToken=null): array
+@param array<string, mixed> $input
+@return array<string, mixed>
+public function sync(): IdentityPlatform\Laravel\IdentityUserSync
+public function syncApi(string $operation, array $payload=[]): array
+@param array<string, mixed> $payload
+@return array<string, mixed>
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function syncPermissions(array $permissions, bool $prune=false, bool $dryRun=false, ?string $consumerName=null): array
+@param list<array{key: string, description: string, displayName?: ?string, group?: ?string}> $permissions
+@return array<string, mixed>
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function updateMetadata(string $userId, int $expectedVersion, array $changes, string $reason, ?string $idempotencyKey=null, ?string $accessToken=null): array
+@param array<string, mixed> $changes
+@return array<string, mixed>
+public function updateProfile(string $userId, int $expectedVersion, array $changes, string $reason, ?string $idempotencyKey=null, ?string $accessToken=null): array
+@param array<string, mixed> $changes
+@return array<string, mixed>
+public function userinfo(string $accessToken): array
+@return array<string, mixed>
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function verifyJwt(string $jwt, ?string $expectedNonce=null, bool $requireApplicationClaim=true, ?Illuminate\Http\Request $request=null): array
+@return array<string, mixed>
 ```
 
-## IdentityPlatform\Laravel\Services\ServiceTokenManager
+## IdentityPlatform\Laravel\IdentityPermissionCatalog
 
 ```text
-final readonly class IdentityPlatform\Laravel\Services\ServiceTokenManager
-public function __construct(IdentityPlatform\Laravel\Support\ServiceTargetRegistry $targets): mixed
-public function target(string $name): IdentityPlatform\Laravel\Services\ServiceTokenClient
+final class IdentityPlatform\Laravel\IdentityPermissionCatalog
+public function collect(string $consumer="default"): array
+@return list<array{key: string, description: string, displayName: ?string, group: ?string}>
 ```
 
-## IdentityPlatform\Laravel\Support\ConsumerGraph
+## IdentityPlatform\Laravel\IdentityServiceAuth
 
 ```text
-final class IdentityPlatform\Laravel\Support\ConsumerGraph extends Illuminate\Container\Container
-public const mixed SERVICES=[\IdentityPlatform\Laravel\ApplicationContext\ApplicationContextManager::class, \IdentityPlatform\Laravel\Auth\BrowserLifecycle::class, \IdentityPlatform\Laravel\Auth\AuthStatePresenter::class, \IdentityPlatform\Laravel\Auth\SessionManager::class, \IdentityPlatform\Laravel\Authorization\AuthorizationClient::class, \IdentityPlatform\Laravel\Authorization\IdentityAccess::class, \IdentityPlatform\Laravel\Authorization\OrdinaryActionRunner::class, \IdentityPlatform\Laravel\Callbacks\CallbackReceiver::class, \IdentityPlatform\Laravel\Callbacks\CallbackRepository::class, \IdentityPlatform\Laravel\Callbacks\IdentityEventVerifier::class, \IdentityPlatform\Laravel\Callbacks\LogoutTokenVerifier::class, \IdentityPlatform\Laravel\Consumer\ConsumerClient::class, \IdentityPlatform\Laravel\Delegation\DelegatedActionRepository::class, \IdentityPlatform\Laravel\Delegation\DelegatedActionRunner::class, \IdentityPlatform\Laravel\Delegation\DelegationExecutionGuard::class, \IdentityPlatform\Laravel\Delegation\DelegationManager::class, \IdentityPlatform\Laravel\Delegation\OverlayRepository::class, \IdentityPlatform\Laravel\Http\Controllers\ApplicationContextController::class, \IdentityPlatform\Laravel\Http\Controllers\BrowserController::class, \IdentityPlatform\Laravel\Http\Controllers\CallbackController::class, \IdentityPlatform\Laravel\Http\Middleware\ApiCredential::class, \IdentityPlatform\Laravel\Http\Middleware\BrowserSafety::class, \IdentityPlatform\Laravel\Http\Middleware\DelegationBoundary::class, \IdentityPlatform\Laravel\Http\Middleware\RequireAuthority::class, \IdentityPlatform\Laravel\Http\Middleware\RequireSession::class, \IdentityPlatform\Laravel\Oidc\IdTokenVerifier::class, \IdentityPlatform\Laravel\Oidc\OidcClient::class, \IdentityPlatform\Laravel\Oidc\TrustedProviderMetadata::class, \IdentityPlatform\Laravel\Profiles\LocalProfileManager::class, \IdentityPlatform\Laravel\Profiles\LocalProfileRepository::class, \IdentityPlatform\Laravel\Repositories\LoginRepository::class, \IdentityPlatform\Laravel\Repositories\SessionRepository::class, \IdentityPlatform\Laravel\Services\ResourceVerifier::class, \IdentityPlatform\Laravel\Sessions\LocalSessionDirectory::class, \IdentityPlatform\Laravel\Support\IdentityConfig::class, \IdentityPlatform\Laravel\Support\IdentityHttp::class, \IdentityPlatform\Laravel\Support\IdentityVault::class, \IdentityPlatform\Laravel\Sync\UserImportBootstrap::class, \IdentityPlatform\Laravel\Sync\UserImportClient::class, \IdentityPlatform\Laravel\Sync\UserImportMapping::class, \IdentityPlatform\Laravel\Sync\UserSnapshotClient::class, \IdentityPlatform\Laravel\Sync\UserSnapshotRepository::class, \IdentityPlatform\Laravel\Sync\UserSyncManager::class, \IdentityPlatform\Laravel\Sync\UserSyncWorkRepository::class, \IdentityPlatform\Laravel\Sync\UserSynchronizer::class, \IdentityPlatform\Laravel\Users\EloquentIdentityUserResolver::class, \IdentityPlatform\Laravel\Users\EloquentNativeUserFactory::class, \IdentityPlatform\Laravel\Users\EloquentNativeUserMapper::class, \IdentityPlatform\Laravel\Users\IdentityUserResolver::class, \IdentityPlatform\Laravel\Users\NativeUserFactory::class, \IdentityPlatform\Laravel\Users\NativeUserMapper::class, \IdentityPlatform\Laravel\Users\NativeUserRepository::class]
-public function __construct(Illuminate\Contracts\Container\Container $host, IdentityPlatform\Laravel\Support\ConsumerContext $context, Illuminate\Http\Request $request): mixed
-public function __serialize(): array
-public readonly IdentityPlatform\Laravel\Support\ConsumerContext $context
+final class IdentityPlatform\Laravel\IdentityServiceAuth
+public function __construct(IdentityPlatform\Laravel\IdentityClient $client): mixed
+public function audience(?string $applicationId=null): string
+public function http(string $service, array $scopes=[]): Illuminate\Http\Client\PendingRequest
+@param list<string> $scopes
+public function token(string $service, array $scopes=[]): string
+@param list<string> $scopes
+@throws RequestException
+resolved @throws Illuminate\Http\Client\RequestException
+public function verify(string $bearerToken, array $requiredPermissions=[], bool $fresh=true): array
+@param list<string> $requiredPermissions
+@return array<string, mixed>
 ```
 
-## IdentityPlatform\Laravel\Sync\ImportRunner
+## IdentityPlatform\Laravel\IdentityUserSync
 
 ```text
-class IdentityPlatform\Laravel\Sync\ImportRunner
-public function __construct(IdentityPlatform\Laravel\Support\IdentityConfig $config, IdentityPlatform\Laravel\Sync\ImportPreflight $preflight, IdentityPlatform\Laravel\Sync\ImportCheckpointRepository $checkpoints, IdentityPlatform\Laravel\Sync\UserImportClient $client, IdentityPlatform\Laravel\Sync\UserImportBootstrap $bootstrap, IdentityPlatform\Laravel\Sync\UserSnapshotRepository $snapshots): mixed
-public function __serialize(): array
-public function run(string $sourceName, #[SensitiveParameter()] IdentityPlatform\Laravel\Sync\UserImportSource $source, ?string $resume=null, bool $dryRun=false, int $limit=100, int $maxPages=1000): array
-@return (array{runId: string, imported: int, associated: int, applied: int, stale: int, missing: int, pending: int, nativePending: int, unresolved: int, failed: int, error: (string | null), exhausted: bool, completed: bool, providerAcceptedInLastAttempt: int, remoteOutcome: string, failedBatch: list<array{sourceUserId: string, nativeUserId: string}>} | array{runId: string, remoteOutcome: string, providerAcceptedInLastAttempt: int, completed: false, error: string, checkpointStatus: string, failedBatch: list<array{sourceUserId: string, nativeUserId: string}>} | array{runId: null, dryRun: true, validated: int, exhausted: bool, completed: false, remoteChecks: string})
-public static function safeCode(Throwable $error): string
+final class IdentityPlatform\Laravel\IdentityUserSync
+public function __construct(IdentityPlatform\Laravel\IdentityClient $client): mixed
+public function applyAuthorizationSnapshot(Illuminate\Database\Eloquent\Model $user, array $snapshot): Illuminate\Database\Eloquent\Model
+@param array<string, mixed> $snapshot
+public function findBySubject(string $subject): ?Illuminate\Database\Eloquent\Model
+public function importUsers(iterable $users): array
+@param iterable<int, Model> $users
+resolved @param iterable<int, Illuminate\Database\Eloquent\Model> $users
+@return array<string, mixed>
+public function pullOrProvisionBySubject(string $subject, ?string $fallbackEmail=null, ?string $fallbackName=null): Illuminate\Database\Eloquent\Model
+public function pullUser(Illuminate\Database\Eloquent\Model $user): Illuminate\Database\Eloquent\Model
+public function reconcileAll(int $pageSize=100): array
+@return array{synced: int, linked: int, skipped: int}
+public function resolveForLogin(array $claims, ?array $userinfo=null, ?array $snapshot=null): Illuminate\Database\Eloquent\Model&Illuminate\Contracts\Auth\Authenticatable
+@param array<string, mixed> $claims
+@param (array<string, mixed> | null) $userinfo
+@param (array<string, mixed> | null) $snapshot
+public function userModelClass(): string
+@return class-string<(Model & Authenticatable)>
+resolved @return class-string<(Illuminate\Database\Eloquent\Model & Illuminate\Contracts\Auth\Authenticatable)>
 ```
 
-## IdentityPlatform\Laravel\Sync\UserImportSourceRegistry
+## IdentityPlatform\Laravel\Routes\IdentityRoutes
 
 ```text
-final class IdentityPlatform\Laravel\Sync\UserImportSourceRegistry
-public function register(string $name, string $class): void
-public function resolve(string $name, IdentityPlatform\Laravel\Support\ConsumerGraph $graph): IdentityPlatform\Laravel\Sync\UserImportSource
-```
-
-## IdentityPlatform\Laravel\Sync\UserSyncManager
-
-```text
-class IdentityPlatform\Laravel\Sync\UserSyncManager
-public function __construct(IdentityPlatform\Laravel\Support\IdentityConfig $config, IdentityPlatform\Laravel\Sync\UserSnapshotClient $client, IdentityPlatform\Laravel\Sync\UserSnapshotRepository $snapshots, IdentityPlatform\Laravel\Sync\UserSyncWorkRepository $work, IdentityPlatform\Laravel\Sync\ImportCheckpointRepository $imports): mixed
-public function process(string $requestId): void
-public function reconcile(int $limit=100): array
-@return array{imported: int, associated: int, unresolvedImports: int, applied: int, stale: int, failed: int, profiles: int, known: int, missing: int, nativePending: int, nextCursor: (string | null), knownCursor: (string | null), pending: int, completed: bool}
-public function request(string $subject): string
-public function requestBinding(): string
-```
-
-## IdentityPlatform\Laravel\Users\NativeUserFactory
-
-```text
-interface IdentityPlatform\Laravel\Users\NativeUserFactory
-public abstract function create(IdentityPlatform\Laravel\Models\IdentityUser $projection): Illuminate\Contracts\Auth\Authenticatable
-```
-
-## IdentityPlatform\Laravel\Users\NativeUserMapper
-
-```text
-interface IdentityPlatform\Laravel\Users\NativeUserMapper
-public abstract function synchronize(Illuminate\Contracts\Auth\Authenticatable $user, IdentityPlatform\Laravel\Models\IdentityUser $projection): void
+final class IdentityPlatform\Laravel\Routes\IdentityRoutes
+public static function delegation(string $namePrefix="identity.delegation."): void
+public static function oidc(string $namePrefix="identity."): void
+public static function session(): void
+public static function webhooks(string $namePrefix="identity."): void
 ```

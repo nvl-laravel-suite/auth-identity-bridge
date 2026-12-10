@@ -5,296 +5,229 @@
         "IdentityPlatform\\Laravel\\": "src"
     },
     "symbols": {
-        "IdentityPlatform\\Laravel\\ApplicationContext\\ApplicationContextManager": {
-            "kind": "class",
-            "file": "src/ApplicationContext/ApplicationContextManager.php",
+        "IdentityPlatform\\Laravel\\Concerns\\HasIdentity": {
+            "kind": "trait",
+            "file": "src/Concerns/HasIdentity.php",
             "methods": [
-                "__construct",
-                "assertEligible",
-                "clear",
-                "current",
-                "forSource",
-                "list",
-                "select"
+                "hasIdentityPermission",
+                "hasIdentityRole",
+                "identityPermissions",
+                "identityRoles",
+                "isIdentityAdmin",
+                "isIdentityStaff"
             ],
             "properties": [],
             "constants": []
         },
-        "IdentityPlatform\\Laravel\\ApplicationContext\\ApplicationContextRegistry": {
+        "IdentityPlatform\\Laravel\\Events\\IdentityEventReceived": {
             "kind": "class",
-            "file": "src/ApplicationContext/ApplicationContextRegistry.php",
+            "file": "src/Events/IdentityEventReceived.php",
             "methods": [
-                "provider",
-                "register"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Auth\\BrowserLifecycle": {
-            "kind": "class",
-            "file": "src/Auth/BrowserLifecycle.php",
-            "methods": [
-                "__construct",
-                "centralSignOut",
-                "completeSignIn",
-                "discoverContexts",
-                "finishLogout",
-                "logoutResponse",
-                "navigationResponse",
-                "selectContext",
-                "selectSingleContext",
-                "signOut",
-                "startSignIn",
-                "state"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Auth\\ContextsViewRenderer": {
-            "kind": "interface",
-            "file": "src/Auth/ContextsViewRenderer.php",
-            "methods": [
-                "render"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Authorization\\AbilityRegistry": {
-            "kind": "class",
-            "file": "src/Authorization/AbilityRegistry.php",
-            "methods": [
-                "family",
-                "map",
-                "mapping",
-                "owns"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Authorization\\IdentityAccess": {
-            "kind": "class",
-            "file": "src/Authorization/IdentityAccess.php",
-            "methods": [
-                "__construct",
-                "actor",
-                "assertFreshContext",
-                "assertOwner",
-                "contextVersion",
-                "currentDecisionView",
-                "hasPermission",
-                "hasSelectedRole",
-                "isImpersonating",
-                "organizationId",
-                "principal",
-                "projection",
-                "setRequest",
-                "user"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Authorization\\OrdinaryActionRunner": {
-            "kind": "class",
-            "file": "src/Authorization/OrdinaryActionRunner.php",
-            "methods": [
-                "__construct",
-                "run"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Consumer\\CommandJournal": {
-            "kind": "class",
-            "file": "src/Consumer/CommandJournal.php",
-            "methods": [
-                "__construct",
-                "committed",
-                "forActor",
-                "original",
-                "pendingRefreshIds",
-                "refresh",
-                "retain",
-                "state",
-                "validate"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Consumer\\ConsumerClient": {
-            "kind": "class",
-            "file": "src/Consumer/ConsumerClient.php",
-            "methods": [
-                "__construct",
-                "call",
-                "operationStatus",
-                "readInvitation",
-                "readMetadata",
-                "readProfile",
-                "report",
-                "updateMetadata",
-                "updateProfile"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Consumer\\InvitationRecord": {
-            "kind": "class",
-            "file": "src/Consumer/InvitationRecord.php",
-            "methods": [
-                "__construct",
-                "fromArray",
-                "jsonSerialize",
-                "toArray"
+                "__construct"
             ],
             "properties": [
-                "acceptedSubjectId",
-                "applicationId",
-                "applicationName",
-                "createdAt",
-                "email",
-                "expiresAt",
-                "id",
-                "membershipRole",
-                "metadata",
-                "organizationId",
-                "organizationName",
-                "roles",
-                "status",
-                "version"
+                "payload",
+                "type"
             ],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Consumer\\ManagedOperations": {
-            "kind": "trait",
-            "file": "src/Consumer/ManagedOperations.php",
-            "methods": [
-                "operationStatus",
-                "readMetadata",
-                "readProfile",
-                "updateMetadata",
-                "updateProfile"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Delegation\\DelegatedActionRunner": {
-            "kind": "class",
-            "file": "src/Delegation/DelegatedActionRunner.php",
-            "methods": [
-                "__construct",
-                "run"
-            ],
-            "properties": [],
             "constants": []
         },
         "IdentityPlatform\\Laravel\\Facades\\Identity": {
             "kind": "class",
             "file": "src/Facades/Identity.php",
             "methods": [
-                "browser",
-                "consumer"
+                "access",
+                "accountUrls",
+                "adminUrls",
+                "consumer",
+                "consumerApi",
+                "consumerByName",
+                "consumerOutcomeApi",
+                "createInvitation",
+                "createServiceInvitation",
+                "getMetadata",
+                "getProfile",
+                "importUsers",
+                "isEnabled",
+                "isEnabledForRequest",
+                "listInvitations",
+                "listRoles",
+                "listSyncProfiles",
+                "paginateConsumer",
+                "permissionOptions",
+                "queryUsers",
+                "readAccess",
+                "readInvitation",
+                "readServiceInvitation",
+                "readSyncProfile",
+                "readSyncProfiles",
+                "readUser",
+                "requestUserEmailChange",
+                "resendInvitation",
+                "revokeInvitation",
+                "roleOptions",
+                "saveAccess",
+                "saveRole",
+                "selfRead",
+                "selfUpdateProfile",
+                "sendUserRecovery",
+                "sendUserVerification",
+                "service",
+                "sync",
+                "syncApi",
+                "syncPermissions",
+                "updateMetadata",
+                "updateProfile"
             ],
             "properties": [],
             "constants": []
         },
-        "IdentityPlatform\\Laravel\\Identity": {
+        "IdentityPlatform\\Laravel\\IdentityAccess": {
             "kind": "class",
-            "file": "src/Identity.php",
+            "file": "src/IdentityAccess.php",
             "methods": [
                 "__construct",
-                "browser",
-                "byBinding",
-                "consumer"
+                "accessToken",
+                "authorize",
+                "authorizeAdmin",
+                "authorizeStaff",
+                "expiredSessionResponse",
+                "hasPermission",
+                "hasRole",
+                "isAdmin",
+                "isSessionExpired",
+                "isStaff",
+                "organizationId",
+                "permissions",
+                "roles",
+                "selectedRoleId",
+                "snapshot",
+                "storeSnapshot",
+                "switchContext",
+                "syncUserColumns"
             ],
             "properties": [],
             "constants": []
         },
-        "IdentityPlatform\\Laravel\\Services\\ServiceTokenClient": {
+        "IdentityPlatform\\Laravel\\IdentityClient": {
             "kind": "class",
-            "file": "src/Services/ServiceTokenClient.php",
+            "file": "src/IdentityClient.php",
+            "methods": [
+                "access",
+                "accountUrls",
+                "adminUrls",
+                "applicationId",
+                "authorizationUrl",
+                "authorizeDelegatedOperation",
+                "checkDelegation",
+                "completeDelegatedOperation",
+                "consumer",
+                "consumerApi",
+                "consumerByName",
+                "consumerOutcomeApi",
+                "contexts",
+                "createInvitation",
+                "createServiceInvitation",
+                "delegatedOperationStatus",
+                "delegationOptions",
+                "endSessionUrl",
+                "exchangeCode",
+                "getMetadata",
+                "getProfile",
+                "http",
+                "importUsers",
+                "isEnabled",
+                "isEnabledForRequest",
+                "issuer",
+                "listInvitations",
+                "listRoles",
+                "listSyncProfiles",
+                "operationStatus",
+                "origin",
+                "paginateConsumer",
+                "permissionOptions",
+                "queryUsers",
+                "readAccess",
+                "readInvitation",
+                "readServiceInvitation",
+                "readSyncProfile",
+                "readSyncProfiles",
+                "readUser",
+                "redeemDelegation",
+                "redeemStepUp",
+                "refreshToken",
+                "requestUserEmailChange",
+                "resendInvitation",
+                "revokeInvitation",
+                "roleOptions",
+                "saveAccess",
+                "saveRole",
+                "selfRead",
+                "selfUpdateProfile",
+                "sendUserRecovery",
+                "sendUserVerification",
+                "service",
+                "snapshot",
+                "startDelegation",
+                "startStepUp",
+                "stopDelegation",
+                "sync",
+                "syncApi",
+                "syncPermissions",
+                "updateMetadata",
+                "updateProfile",
+                "userinfo",
+                "verifyJwt"
+            ],
+            "properties": [],
+            "constants": []
+        },
+        "IdentityPlatform\\Laravel\\IdentityPermissionCatalog": {
+            "kind": "class",
+            "file": "src/IdentityPermissionCatalog.php",
+            "methods": [
+                "collect"
+            ],
+            "properties": [],
+            "constants": []
+        },
+        "IdentityPlatform\\Laravel\\IdentityServiceAuth": {
+            "kind": "class",
+            "file": "src/IdentityServiceAuth.php",
             "methods": [
                 "__construct",
-                "reject",
-                "request",
-                "revoke",
-                "token"
+                "audience",
+                "http",
+                "token",
+                "verify"
             ],
             "properties": [],
             "constants": []
         },
-        "IdentityPlatform\\Laravel\\Services\\ServiceTokenManager": {
+        "IdentityPlatform\\Laravel\\IdentityUserSync": {
             "kind": "class",
-            "file": "src/Services/ServiceTokenManager.php",
+            "file": "src/IdentityUserSync.php",
             "methods": [
                 "__construct",
-                "target"
+                "applyAuthorizationSnapshot",
+                "findBySubject",
+                "importUsers",
+                "pullOrProvisionBySubject",
+                "pullUser",
+                "reconcileAll",
+                "resolveForLogin",
+                "userModelClass"
             ],
             "properties": [],
             "constants": []
         },
-        "IdentityPlatform\\Laravel\\Support\\ConsumerGraph": {
+        "IdentityPlatform\\Laravel\\Routes\\IdentityRoutes": {
             "kind": "class",
-            "file": "src/Support/ConsumerGraph.php",
+            "file": "src/Routes/IdentityRoutes.php",
             "methods": [
-                "__construct",
-                "__serialize"
-            ],
-            "properties": [
-                "context"
-            ],
-            "constants": [
-                "SERVICES"
-            ]
-        },
-        "IdentityPlatform\\Laravel\\Sync\\ImportRunner": {
-            "kind": "class",
-            "file": "src/Sync/ImportRunner.php",
-            "methods": [
-                "__construct",
-                "__serialize",
-                "run",
-                "safeCode"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Sync\\UserImportSourceRegistry": {
-            "kind": "class",
-            "file": "src/Sync/UserImportSourceRegistry.php",
-            "methods": [
-                "register",
-                "resolve"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Sync\\UserSyncManager": {
-            "kind": "class",
-            "file": "src/Sync/UserSyncManager.php",
-            "methods": [
-                "__construct",
-                "process",
-                "reconcile",
-                "request",
-                "requestBinding"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Users\\NativeUserFactory": {
-            "kind": "interface",
-            "file": "src/Users/NativeUserFactory.php",
-            "methods": [
-                "create"
-            ],
-            "properties": [],
-            "constants": []
-        },
-        "IdentityPlatform\\Laravel\\Users\\NativeUserMapper": {
-            "kind": "interface",
-            "file": "src/Users/NativeUserMapper.php",
-            "methods": [
-                "synchronize"
+                "delegation",
+                "oidc",
+                "session",
+                "webhooks"
             ],
             "properties": [],
             "constants": []

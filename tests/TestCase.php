@@ -1,194 +1,164 @@
 <?php
 
+declare(strict_types=1);
+
 namespace IdentityPlatform\Laravel\Tests;
 
-require_once __DIR__.'/Support/NamedConfigurationFixture.php';
-
-use IdentityPlatform\Laravel\Authorization\IdentityAccess;
-use IdentityPlatform\Laravel\Identity;
-use IdentityPlatform\Laravel\IdentityServiceProvider;
-use IdentityPlatform\Laravel\Support\ConsumerGraph;
-use IdentityPlatform\Laravel\Support\ConsumerRegistry;
-use IdentityPlatform\Laravel\Support\ConsumerSessionManager;
-use IdentityPlatform\Laravel\Support\ServiceTargetRegistry;
-use IdentityPlatform\Laravel\Tests\Support\FixtureNativeFactory;
-use IdentityPlatform\Laravel\Tests\Support\NamedConfigurationFixture;
-use Illuminate\Http\Request;
-use Orchestra\Testbench\Database\MigrateProcessor;
+use IdentityPlatform\Laravel\Providers\AuthIdentityBridgeServiceProvider;
+use IdentityPlatform\Laravel\Routes\IdentityRoutes;
+use IdentityPlatform\Laravel\Tests\Fixtures\TestUser;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Orchestra\Testbench\TestCase as Orchestra;
-use PDO;
 
 abstract class TestCase extends Orchestra
 {
-    use NamedConfigurationFixture;
-
-    private static ?string $sqliteSchemaSql = null;
-
-    private static bool $tempDirectoriesReady = false;
-
-    private static string $packageCacheDirectory = '';
-
-    private static string $sessionFilesDirectory = '';
-
+    /** @return list<class-string> */
     protected function getPackageProviders($app): array
     {
-        return [IdentityServiceProvider::class];
+        return [
+            AuthIdentityBridgeServiceProvider::class,
+        ];
     }
 
     protected function defineEnvironment($app): void
     {
-        if (! self::$tempDirectoriesReady) {
-            $ownerPid = getmypid();
-            self::$packageCacheDirectory = sys_get_temp_dir().'/identity-package-'.$ownerPid;
-            self::$sessionFilesDirectory = sys_get_temp_dir().'/identity-sessions-'.$ownerPid;
-            $app['files']->ensureDirectoryExists(self::$packageCacheDirectory);
-            $app['files']->ensureDirectoryExists(self::$sessionFilesDirectory);
-            $files = $app['files'];
-            $cacheDir = self::$packageCacheDirectory;
-            $sessionDir = self::$sessionFilesDirectory;
-            register_shutdown_function(static function () use ($files, $cacheDir, $sessionDir, $ownerPid): void {
-                if (getmypid() === $ownerPid) {
-                    $files->deleteDirectory($cacheDir);
-                    $files->deleteDirectory($sessionDir);
-                }
-            });
-            self::$tempDirectoriesReady = true;
-        }
-        $app['files']->ensureDirectoryExists(self::$packageCacheDirectory);
-        $app['files']->ensureDirectoryExists(self::$sessionFilesDirectory);
-
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('k', 32)));
-        $app['config']->set('hashing.bcrypt.rounds', 4);
+        $app['config']->set('app.url', 'https://cp.example.test');
+        $app['config']->set('auth.providers.users.model', TestUser::class);
         $app['config']->set('database.default', 'sqlite');
-        $app['config']->set('database.connections.sqlite', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true]);
+        $app['config']->set('database.connections.sqlite', [
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'prefix' => '',
+        ]);
         $app['config']->set('cache.default', 'array');
-        $app['config']->set('cache.stores.identity_tests', ['driver' => 'file', 'path' => self::$packageCacheDirectory]);
         $app['config']->set('session.driver', 'array');
-        $definition = $this->definition();
-        $definition['consumers']['one']['users']['model'] = null;
-        $definition['consumers']['one']['users']['fields'] = [];
-        $definition['consumers']['one']['browser']['client_secret'] = 'secret';
-        $definition['consumers']['one']['resource'] = ['client_id' => 'verifier-1', 'client_secret' => 'resource-secret'];
-        $definition['consumers']['one']['session']['driver'] = 'file';
-        $definition['consumers']['one']['session']['files'] = self::$sessionFilesDirectory;
-        $definition['consumers']['one']['session']['connection'] = null;
-        $definition['consumers']['one']['session']['cookie'] = $app['config']->get('session.cookie', 'identity_session');
-        $definition['consumers']['one']['session']['encrypt'] = false;
-        $definition['consumers']['one']['lock_store'] = 'identity_tests';
-        $definition['consumers']['one']['delegation'] = ['routes' => [], 'operations' => []];
-        $definition['service_targets']['reports'] = ['origin' => 'https://identity.test', 'application_id' => 'app-1', 'base_url' => 'https://consumer.test/api', 'client_id' => 'worker-1', 'client_secret' => 'service-secret', 'scopes' => ['documents.read'], 'cache_store' => 'array', 'http' => ['ca_bundle' => null, 'max_response_bytes' => 131072]];
-        $app['config']->set('identity', $definition);
-    }
 
-    protected function tearDown(): void
-    {
-        $files = $this->app?->bound('files') ? $this->app['files'] : null;
-        parent::tearDown();
-        if ($files !== null) {
-            foreach ([self::$packageCacheDirectory, self::$sessionFilesDirectory] as $directory) {
-                if ($directory !== '' && is_dir($directory) && count(scandir($directory) ?: []) > 2) {
-                    $files->cleanDirectory($directory);
-                }
-            }
-        }
-    }
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->selectConsumer();
-        config(['session' => $this->graph()->context->sessionSettings()]);
-        $this->app->instance('session', new ConsumerSessionManager($this->app, $this->graph()->context, true));
-    }
-
-    public function withSession(array $data)
-    {
-        parent::withSession($data);
-        $store = $this->app['session']->driver();
-        $store->save();
-
-        return $this->withCookie($store->getName(), $store->getId());
-    }
-
-    protected function selectConsumer(string $name = 'one'): void
-    {
-        $this->app->forgetInstance(ConsumerRegistry::class);
-        $this->app->forgetInstance(Identity::class);
-        $this->app->forgetInstance(ServiceTargetRegistry::class);
-        $this->app->instance(ConsumerGraph::class, $this->app->make(Identity::class)->consumer($name, $this->app['request']));
-    }
-
-    protected function configure(array $values): void
-    {
-        config($values);
-        if (array_any(array_keys($values), fn ($key) => str_starts_with($key, 'identity.') || str_starts_with($key, 'database.'))) {
-            $this->selectConsumer();
-        }
-    }
-
-    protected function bindRequest(Request $request): void
-    {
-        $this->app->instance('request', $request);
-        $graph = $this->graph();
-        $graph->instance(Request::class, $request);
-        if ($graph->resolved(IdentityAccess::class)) {
-            $graph->make(IdentityAccess::class)->setRequest($request);
-        }
-    }
-
-    protected function nativeFactory(\Closure $factory): void
-    {
-        FixtureNativeFactory::$create = $factory;
-        $this->configure(['identity.consumers.one.users.factory' => FixtureNativeFactory::class]);
-    }
-
-    protected function graph(): ConsumerGraph
-    {
-        return $this->app->make(ConsumerGraph::class);
+        $app['config']->set('identity', array_replace_recursive(
+            require __DIR__.'/../config/identity.php',
+            [
+                'enabled' => true,
+                'origin' => 'https://accounts.example.test',
+                'application_id' => 'app-cp-1',
+                'client_id' => 'client-cp-1',
+                'client_secret' => 'secret-cp-1',
+                'redirect_uri' => 'https://cp.example.test/auth/callback',
+                'logout_redirect_uri' => 'https://cp.example.test/signed-out',
+                'post_login_route' => 'dashboard',
+                'login_route' => 'login',
+                'hosts' => ['cp.example.test', 'vendors.example.test'],
+                'consumers' => [
+                    'vendors.example.test' => [
+                        'name' => 'vendor',
+                        'application_id' => 'app-vendor-1',
+                        'client_id' => 'client-vendor-1',
+                        'client_secret' => 'secret-vendor-1',
+                        'redirect_uri' => 'https://vendors.example.test/auth/callback',
+                        'logout_redirect_uri' => 'https://vendors.example.test/signed-out',
+                        'post_login_route' => 'vendor.portal',
+                        'login_route' => 'login',
+                    ],
+                ],
+                'local_logout_overrides' => [
+                    'vendor_impersonation' => 'https://cp.example.test/vendors',
+                ],
+                'user_model' => TestUser::class,
+                'auto_link_verified_email' => true,
+                'provision_missing_users' => true,
+                'sync_fields' => [
+                    'name' => 'name',
+                    'email' => 'email',
+                    'phone' => 'phone',
+                ],
+                'resource' => [
+                    'client_id' => 'resource-cp-1',
+                    'client_secret' => 'resource-secret-1',
+                ],
+                'services' => [
+                    'mss' => [
+                        'base_url' => 'https://mss.example.test',
+                        'application_id' => 'app-mss-1',
+                        'client_id' => 'svc-cp-to-mss',
+                        'client_secret' => 'svc-secret-1',
+                        'scopes' => ['tasks.create'],
+                    ],
+                ],
+                'webhook_secret' => 'whsec-current-secret',
+                'webhook_previous_secret' => 'whsec-previous-secret',
+                'webhook_auto_sync' => true,
+            ],
+        ));
     }
 
     protected function defineDatabaseMigrations(): void
     {
-        $connection = $this->app['db']->connection();
-        if (config('identity.connection') !== null
-            || $connection->getDriverName() !== 'sqlite'
-            || $connection->getDatabaseName() !== ':memory:'
-            || $connection->getTablePrefix() !== '') {
-            $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        Schema::create('users', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->string('phone')->nullable();
+            $table->boolean('active')->default(true);
+            $table->rememberToken();
+            $table->timestamps();
+        });
 
-            return;
-        }
+        $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+    }
 
-        $pdo = $connection->getPdo();
-        if (self::$sqliteSchemaSql !== null) {
-            $pdo->exec(self::$sqliteSchemaSql);
+    protected function defineWebRoutes($router): void
+    {
+        Route::middleware('web')->group(function (): void {
+            IdentityRoutes::session();
+            IdentityRoutes::oidc();
+            IdentityRoutes::webhooks();
+            IdentityRoutes::delegation();
 
-            return;
-        }
+            Route::get('/dashboard', static fn () => response('dashboard'))->middleware('auth')->name('dashboard');
+            Route::get('/vendor-portal', static fn () => response('vendor-portal'))->middleware('auth')->name('vendor.portal');
+            Route::get('/staff-only', static fn () => response('staff-ok'))->middleware(['auth', 'identity.staff'])->name('staff.only');
+            Route::get('/admin-only', static fn () => response('admin-ok'))->middleware(['auth', 'identity.admin'])->name('admin.only');
+            Route::post('/orders/refund', static fn () => response()->json(['refunded' => true]))->middleware(['auth', 'identity.permission:orders.refund']);
+            Route::get('/ops-only', static fn () => response('ops-ok'))->middleware(['auth', 'identity.role:ops,admin']);
+        });
 
-        $migrator = new MigrateProcessor($this, $this->resolvePackageMigrationsOptions(__DIR__.'/../database/migrations'));
-        $migrator->up();
-        $this->resetApplicationArtisanCommands($this->app);
+        Route::post('/api/internal/tasks', static fn () => response()->json(['ok' => true]))
+            ->middleware('identity.service:tasks.create');
+        Route::get('/api/internal/status', static fn () => response()->json(['ok' => true]))
+            ->middleware('identity.service:status.read');
+    }
 
-        $statements = [];
-        $objects = $pdo->query(
-            "select sql from sqlite_master where sql is not null and name not like 'sqlite_%' order by case type when 'table' then 0 else 1 end, rowid",
-        )->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($objects as $sql) {
-            $statements[] = (string) $sql;
-        }
+    /**
+     * Generate an Ed25519 keypair + matching JWKS response + signed JWT helper.
+     *
+     * @param  array<string, mixed>  $claims
+     * @return array{jwt: string, jwks: array{keys: list<array<string, string>>}}
+     */
+    protected function makeSignedJwt(array $claims, string $kid = 'kid-test-1'): array
+    {
+        $keypair = sodium_crypto_sign_keypair();
+        $secretKey = sodium_crypto_sign_secretkey($keypair);
+        $publicKey = sodium_crypto_sign_publickey($keypair);
 
-        $migrations = $connection->getTablePrefix().config('database.migrations.table', 'migrations');
-        foreach ($pdo->query('select id, migration, batch from "'.str_replace('"', '""', $migrations).'" order by id')->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $statements[] = sprintf(
-                'insert into "%s" ("id", "migration", "batch") values (%d, %s, %d)',
-                str_replace('"', '""', $migrations),
-                (int) $row['id'],
-                $pdo->quote((string) $row['migration']),
-                (int) $row['batch'],
-            );
-        }
+        $b64 = static fn (string $raw): string => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
 
-        self::$sqliteSchemaSql = implode(";\n", $statements);
+        $header = $b64(json_encode(['alg' => 'EdDSA', 'typ' => 'JWT', 'kid' => $kid], JSON_THROW_ON_ERROR));
+        $payload = $b64(json_encode($claims, JSON_THROW_ON_ERROR));
+        $signature = $b64(sodium_crypto_sign_detached($header.'.'.$payload, $secretKey));
+
+        return [
+            'jwt' => "{$header}.{$payload}.{$signature}",
+            'jwks' => [
+                'keys' => [[
+                    'kty' => 'OKP',
+                    'crv' => 'Ed25519',
+                    'kid' => $kid,
+                    'x' => $b64($publicKey),
+                ]],
+            ],
+        ];
     }
 }
